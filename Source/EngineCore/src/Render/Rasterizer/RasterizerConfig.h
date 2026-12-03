@@ -16,12 +16,12 @@ namespace Config {
 //-----------------------------------------------------------------------------
 enum class MaterialPassType : u32
 {
-    Visibility             = 0,
-    VisibilityParticle     = 1,
-    VisibilityResolve      = 2, ///< Binned: one indirect dispatch per resolve bin
-    VisibilityResolveNaive = 3, ///< One full screen dispatch per material bundle (RendererUseNaiveResolve)
-    // Shadow             = 4,
-    // ForwardTransparent = 5,
+    CSM = 0,
+    // LocalShadow           = 0,
+    Visibility             = 1,
+    VisibilityParticle     = 2,
+    VisibilityResolve      = 3, ///< Binned: one indirect dispatch per resolve bin
+    VisibilityResolveNaive = 4, ///< One full screen dispatch per material bundle (RendererUseNaiveResolve)
 
     Count
 };
@@ -59,6 +59,8 @@ enum class FrameSRV : u32 // Register offset from REG_FRAME_SRV_BASE (must match
     InstanceRedirection = 5, // t5: gInstanceRedirection
     Textures            = 6, // t6: gTextures
     ParticleSystems     = 7, // t7: gParticleSystems
+    Shadows             = 8, // t8 gShadows
+    ShadowViews         = 9, // t9: gShadowViews
     Count
 };
 constexpr u32 REG_FRAME_SRV_COUNT = (u32)FrameSRV::Count;
@@ -111,13 +113,18 @@ constexpr u64 MAX_GLOBAL_UBO_BYTES     = 1024;
 constexpr u64 MAX_PUSH_CONSTANTS_BYTES = 128;
 
 constexpr u32 PARTICLE_DATA_STRIDE = 48; ///< Bytes per simulated particle in a particle buffer (must match the simulation shader)
-constexpr u32 CSM_MAX_SLICES       = 4;
 
-constexpr const char* SHADER_CACHE_NAME = "RasterizerShaders"; ///< Prefix of the rasterizer shader cache files
+// Shadows
+constexpr u32 CSM_MAX_SLICES         = 4;
+constexpr u32 MAX_EXPECTED_CSM_COUNT = 3;
+
 
 //-----------------------------------------------------------------------------
 // Rasterizer Config
 //-----------------------------------------------------------------------------
+
+constexpr const char* SHADER_CACHE_NAME = "RasterizerShaders"; ///< Prefix of the rasterizer shader cache files
+
 Graphics::PipelineLayoutHandle buildGlobalLayout( Graphics::IPipelineRegistry& pip );
 
 void matLibConfig( Graphics::PipelineLayoutHandle globalLayoutHandle,

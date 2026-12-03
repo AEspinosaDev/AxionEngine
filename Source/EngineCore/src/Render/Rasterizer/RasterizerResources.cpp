@@ -28,12 +28,18 @@ void createPersistentResources( Graphics::IGPUResourcePool& r, const MemoryBudge
                                               .withData( fallbackPixels.data() )
                                               .create();
 
+    //------------------------- C. STATIC SAMPLERS -------------------
     res.fallbackSamplerHandle = r.sampler( "FallbackSampler" ).create();
 
-    //------------------------- C. STATIC SAMPLERS -------------------
     res.linearClampSamplerHandle = r.sampler( "LinearClampSampler" )
                                        .address( Graphics::AddressMode::Clamp )
                                        .create();
+
+    res.shadowCmpSamplerHandle = r.sampler( "ShadowCmpSampler" )
+                                     .filter( Graphics::Filter::Linear, Graphics::Filter::Linear, Graphics::Filter::Nearest ) // Bilinear 2x2 PCF, no mips
+                                     .address( Graphics::AddressMode::Clamp )
+                                     .compareOP( Graphics::CompareOp::LessEqual )
+                                     .create();
 }
 
 #pragma endregion
@@ -380,7 +386,7 @@ void reserveParticleBuffers( GPUScene& scene, GPUResources& res, Graphics::IGPUR
 #pragma region CSM
 
 void reserveCSMs( GPUScene& scene, GPUResources& res, Graphics::IGPUResourcePool& r, Graphics::Format smFormat ) {
-    auto& csms = scene.csms();
+    auto& csms = scene.CSMs();
     res.csmTextureHandles.resize( csms.size() );
 
     // Their lifetime is bound to the TTL, always bigger than the frames in flight: safe to destroy here

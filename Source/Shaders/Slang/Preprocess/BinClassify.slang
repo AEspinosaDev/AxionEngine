@@ -1,6 +1,6 @@
 #include "Defines.slang" // PUSH_CONSTANT / SPACE_* / DECLARE_* macros
 import MaterialCommon;   // gFrame, gInstances, gMaterials, gParticleSystems, binning constants
-import VisObject;        // isVisParticle
+import MeshObject;       // isMeshParticle
 
 // -----------------------------------------------------------
 // PASS I/O (Space 1)
@@ -16,7 +16,7 @@ groupshared uint gsBinCount[MAX_RESOLVE_BINS]; // Tile histogram
 /// @brief Bin of a visibility buffer pixel. Particles take the material of their system
 uint getPixelBin( uint instanceID ) {
     uint materialID;
-    if ( isVisParticle( instanceID ) )
+    if ( isMeshParticle( instanceID ) )
     {
         uint systemIndex, particleIndex;
         unpackVisibilityParticle( instanceID, systemIndex, particleIndex );

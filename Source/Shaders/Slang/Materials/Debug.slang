@@ -17,8 +17,8 @@ struct VSOutput {
 
 [shader( "vertex" )]
 VSOutput vsForward( VSInput input ) {
-    InstanceData instance = getInstanceData(input.instanceID);
-    MeshData     mesh     = getMeshData( instance.meshID );
+    GPUInstance instance = getInstanceData(input.instanceID);
+    GPUMesh     mesh     = getMeshData( instance.meshID );
 
     // Vertex fetch
     CanonVertex v        = CanonVertex.fromIndex( input.vertexID, mesh );

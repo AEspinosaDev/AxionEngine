@@ -54,7 +54,7 @@ public struct StandardPBRMaterial : IMaterial {
 
     [mutating]
     public void init( uint materialID ) {
-        MaterialData header = getMaterialData( materialID );
+        GPUMaterial header = getMaterialData( materialID );
         payload             = StandardPBRPayload.load( header.bufferOffset );
     }
 
@@ -88,7 +88,7 @@ public struct StandardPBRMaterial : IMaterial {
         uint lightCount = gFrame.getLightCount();
         for ( uint i = 0; i < lightCount; ++i )
         {
-            LightData light = gLights[i];
+            GPULight light = gLights[i];
 
             if ( !light.isActive )
                 continue;
@@ -108,7 +108,7 @@ public struct StandardPBRMaterial : IMaterial {
         uint envCount = gFrame.getEnvCount();
         for ( uint i = 0; i < envCount; ++i )
         {
-            EnvData env           = gEnvs[i];
+            GPUEnvironment env           = gEnvs[i];
             float3  envIrradiance = evalEnviroment( env, N );
 
             float3 kD_ambient     = ( 1.0 - metallic );

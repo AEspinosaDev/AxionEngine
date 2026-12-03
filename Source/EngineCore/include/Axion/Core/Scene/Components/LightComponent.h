@@ -15,7 +15,7 @@ public:
         Spot        = 2,
         Area        = 3
     };
-   
+
     LightComponent()                        = default;
     LightComponent( const LightComponent& ) = default;
     LightComponent( const Math::Vec3& color, float intensity, Type type = Type::Point )
@@ -37,6 +37,8 @@ public:
     const Math::Vec2& getAreaSize() const { return _areaSize; }
     float             getShadowDistance() const { return _shadowDistance; }
     float             getCascadeSplitLambda() const { return _cascadeSplitLambda; }
+    float             getShadowBias() const { return _shadowBias; }
+    float             getShadowNormalOffset() const { return _shadowNormalOffset; }
 
     void setType( Type type ) { _type = type; }
     void setActive( bool active ) { _active = active; }
@@ -51,6 +53,8 @@ public:
     void setAreaSize( const Math::Vec2& areaSize ) { _areaSize = areaSize; }
     void setShadowDistance( float shadowDistance ) { _shadowDistance = shadowDistance; }
     void setCascadeSplitLambda( float cascadeSplitLambda ) { _cascadeSplitLambda = cascadeSplitLambda; }
+    void setShadowBias( float bias ) { _shadowBias = bias; }
+    void setShadowNormalOffset( float nrmOffset ) { _shadowNormalOffset = nrmOffset; }
 
 private:
     Type _type        = Type::Point;
@@ -70,8 +74,10 @@ private:
     Math::Vec2 _areaSize = { 1.0f, 1.0f };
 
     // Cascaded shadows (only directional lights)
-    float _shadowDistance     = 100.0f; 
-    float _cascadeSplitLambda = 0.75f;  
+    float _shadowDistance     = 100.0f;
+    float _cascadeSplitLambda = 0.75f;
+    float _shadowBias         = 0.0f;
+    float _shadowNormalOffset = 0.0f;
 
     // Assets::MeshHandle _geometryLight;
     // Assets::TextureHandle _iesProfile;

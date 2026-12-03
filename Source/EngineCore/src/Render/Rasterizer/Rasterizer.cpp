@@ -212,7 +212,7 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
         updateFlags |= GPUSceneEnableCameraJitter;
 
     GPUSceneShadowMapSettings SMSettings {
-        .maxCascades    = Config::CSM_MAX_SLICES,
+        .maxCascades    = Math::min(Config::CSM_MAX_SLICES, AXION_MAX_CASCADES),
         .cascadedSMRes  = (u32)_settings.CSMQuality,
         .shadowAtlasRes = (u32)_settings.shadowQuality * 4 };
 
@@ -280,6 +280,8 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
         transientSetPtr->attachBufferSlice( frameSRV( Config::FrameSRV::Envs ), Graphics::RHI::DescriptorType::SRV_Buffer, transientPayload.envsSlice );
         transientSetPtr->attachBufferSlice( frameSRV( Config::FrameSRV::Textures ), Graphics::RHI::DescriptorType::SRV_Buffer, transientPayload.texturesSlice );
         transientSetPtr->attachBufferSlice( frameSRV( Config::FrameSRV::ParticleSystems ), Graphics::RHI::DescriptorType::SRV_Buffer, transientPayload.particleSystemsSlice );
+        transientSetPtr->attachBufferSlice( frameSRV( Config::FrameSRV::Shadows ), Graphics::RHI::DescriptorType::SRV_Buffer, transientPayload.shadowSlice );
+        transientSetPtr->attachBufferSlice( frameSRV( Config::FrameSRV::ShadowViews ), Graphics::RHI::DescriptorType::SRV_Buffer, transientPayload.shadowViewsSlice );
         transientSetPtr->attachBufferSlice( frameSRV( Config::FrameSRV::InstanceRedirection ), Graphics::RHI::DescriptorType::SRV_Buffer, transientPayload.redirectSlice ); // Always the full sorted list
 
         //----------------------------
@@ -299,7 +301,7 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
         //----------------------------
         // B. GPU-Culling
         //----------------------------
-        const bool hasParticleSystems = !_gpuScene.particleSystems().isEmpty();
+        const bool hasParticleSystems = !_gpuScene.particleSystems().empty();
 
         // Instance commands (GPU culling) and particle commands share it
         Graphics::RGResourceHandle indirectBufferHandle = Graphics::RG_INVALID_HANDLE;
@@ -330,7 +332,7 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
         //----------------------------
         const auto&                      particleSystems = _gpuScene.particleSystems();
         UpdateParticleSystemPass::Config particleConfig;
-        if ( !particleSystems.isEmpty() )
+        if ( !particleSystems.empty() )
         {
             particleConfig.outVisibleCountsHandle = builder.import( "ParticleVisibleCountBuffer", currentFrameRes.particleVisibleCountBufferHandle );
             particleConfig.inResetCountsSlice     = transientPayload.particleCountsResetSlice;
@@ -377,6 +379,32 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
                                              .drawCount    = 1 } );
             }
         }
+
+        //----------------------------
+        // B.3. CSM Pass
+        //----------------------------
+        CSMPass::Config csmConfig;
+
+        for ( const u32 shadowIndex : _gpuScene.CSMsInstanceRedirection() )
+        {
+            const u32 slot = _gpuScene.shadows()[shadowIndex].shadowCacheID;
+            csmConfig.csmDraws.pushBack( { builder.import( "CSM_" + std::to_string( slot ), _res.csmTextureHandles[slot] ), shadowIndex } );
+        }
+
+        csmConfig.inGlobalBufferHandles = upConfig.outGlobalBufferHandles;
+        csmConfig.matLib                = &_mtlLib;
+        csmConfig.materialPassSlot      = (u32)Config::MaterialPassType::CSM;
+
+        csmConfig.indirectData                 = indirectCmdPayload;
+        csmConfig.inIndirectBufferHandle       = indirectBufferHandle;
+        csmConfig.inCulledRedirectBufferHandle = cullConfig.outCulledRedirectBufferHandle;
+        csmConfig.inInstanceListSlice          = transientPayload.redirectSlice;
+        // csmConfig.useGPUCulling                = GPU_CULLING_ENABLED;
+        csmConfig.useGPUCulling = false;
+
+        csmConfig.transientDescriptorSet = transientSetPtr;
+
+        _passes.getPass<CSMPass>()->addToGraph( builder, csmConfig );
 
         //----------------------------
         // C. Vis Pre-Pass
@@ -552,6 +580,11 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
             resConfig.outColorHandle          = classifyConfig.outColorHandle;
             resConfig.binBundles              = binningPayload.binBundles;
 
+            for ( const auto& csmData : csmConfig.csmDraws )
+            {
+                resConfig.inCSM.pushBack( csmData.textureHandle );
+            }
+
             resConfig.materialPassSlot = (u32)Config::MaterialPassType::VisibilityResolve;
             resConfig.matLib           = &_mtlLib;
 
@@ -709,204 +742,90 @@ Rasterizer::TransientPayload Rasterizer::uploadTransientData( Graphics::BufferLi
     }
 
     // =================================================================================
-    // 2. MESH DATA (SSBO - Structured Buffer)
+    // 2. STRUCTURED DATA (SSBO - Structured Buffer)
     // =================================================================================
-    {
-        const auto& meshes = _gpuScene.meshes();
 
-        if ( !meshes.empty() )
+    /// @brief Copies a GPUScene array into a transient structured buffer. Empty arrays get a dummy
+    auto allocSSBOData = [&currentSSBOAlloc]<typename T>( const STLW::Vector<T>& cpuItems, Graphics::BufferSlice& bufferSlice ) {
+        if ( !cpuItems.empty() )
         {
-            payload.meshesSlice = currentSSBOAlloc.allocate<GPUMesh>( meshes.size() );
+            bufferSlice = currentSSBOAlloc.allocate<T>( cpuItems.size() );
 
-            if ( payload.meshesSlice.isValid() )
+            if ( bufferSlice.isValid() )
             {
-                memcpy( payload.meshesSlice.cpuAddress, meshes.data(), payload.meshesSlice.size );
+                memcpy( bufferSlice.cpuAddress, cpuItems.data(), bufferSlice.size );
             }
         } else
         {
             // Dummy
-            payload.meshesSlice       = currentSSBOAlloc.allocate<GPUMesh>( 1 );
-            payload.meshesSlice.count = 0; // Empty
-            if ( payload.meshesSlice.cpuAddress )
-                memset( payload.meshesSlice.cpuAddress, 0, payload.meshesSlice.size );
+            bufferSlice       = currentSSBOAlloc.allocate<T>( 1 );
+            bufferSlice.count = 0; // Empty
+            if ( bufferSlice.cpuAddress )
+                memset( bufferSlice.cpuAddress, 0, bufferSlice.size );
         }
-    }
+    };
 
-    // =================================================================================
-    // 3. MATERIAL DATA (SSBO - Structured Buffer)
-    // =================================================================================
+    allocSSBOData( _gpuScene.meshes(), payload.meshesSlice );
+    allocSSBOData( _gpuScene.materials(), payload.mtlSlice );
+    allocSSBOData( _gpuScene.instances(), payload.instancesSlice );
+    allocSSBOData( _gpuScene.lights(), payload.lightsSlice );
+    allocSSBOData( _gpuScene.environments(), payload.envsSlice );
+    allocSSBOData( _gpuScene.textures(), payload.texturesSlice );
+    allocSSBOData( _gpuScene.shadows(), payload.shadowSlice );
+    allocSSBOData( _gpuScene.shadowViews(), payload.shadowViewsSlice );
+
+    // INSTANCE REDIRECTION DATA (for true instancing)
+    const auto& sortedKeys = _gpuScene.getSortedKeys();
+
+    if ( !sortedKeys.empty() )
     {
-        const auto& mtls = _gpuScene.materials();
+        payload.redirectSlice = currentSSBOAlloc.allocate<u32>( sortedKeys.size() );
 
-        if ( !mtls.empty() )
+        if ( payload.redirectSlice.isValid() )
         {
-            payload.mtlSlice = currentSSBOAlloc.allocate<GPUMaterial>( mtls.size() );
+            auto* redirectPtr = (u32*)payload.redirectSlice.cpuAddress;
 
-            if ( payload.mtlSlice.isValid() )
+            for ( size_t i = 0; i < sortedKeys.size(); ++i )
             {
-                memcpy( payload.mtlSlice.cpuAddress, mtls.data(), payload.mtlSlice.size );
+                redirectPtr[i] = sortedKeys[i].originalInstanceIdx;
             }
-        } else
-        {
-            // DUMMY
-            payload.mtlSlice       = currentSSBOAlloc.allocate<GPUMaterial>( 1 );
-            payload.mtlSlice.count = 0;
-            if ( payload.mtlSlice.cpuAddress )
-                memset( payload.mtlSlice.cpuAddress, 0, payload.mtlSlice.size );
         }
-    }
-    // =================================================================================
-    // 4. INSTANCE DATA (SSBO - Structured Buffer)
-    // =================================================================================
+    } else
     {
-        const auto& instances = _gpuScene.instances();
-
-        if ( !instances.isEmpty() )
-        {
-            payload.instancesSlice = currentSSBOAlloc.allocate<GPUInstance>( instances.size() );
-
-            if ( payload.instancesSlice.isValid() )
-            {
-                memcpy( payload.instancesSlice.cpuAddress, instances.data(), payload.instancesSlice.size );
-            }
-        } else
-        {
-            // DUMMY
-            payload.instancesSlice       = currentSSBOAlloc.allocate<GPUInstance>( 1 );
-            payload.instancesSlice.count = 0;
-            if ( payload.instancesSlice.cpuAddress )
-                memset( payload.instancesSlice.cpuAddress, 0, payload.instancesSlice.size );
-        }
+        payload.redirectSlice       = currentSSBOAlloc.allocate<u32>( 1 );
+        payload.redirectSlice.count = 0;
+        if ( payload.redirectSlice.cpuAddress )
+            memset( payload.redirectSlice.cpuAddress, 0, payload.redirectSlice.size );
     }
 
-    // =================================================================================
-    // 5. LIGHT DATA (SSBO - Structured Buffer)
-    // =================================================================================
+    // PARTICLE SYSTEMS
+    const auto& systems = _gpuScene.particleSystems();
+
+    if ( !systems.empty() )
     {
-        const auto& lights = _gpuScene.lights();
+        payload.particleSystemsSlice = currentSSBOAlloc.allocate<GPUParticleSystem>( systems.size() );
 
-        if ( !lights.isEmpty() )
-        {
-            payload.lightsSlice = currentSSBOAlloc.allocate<GPULight>( lights.size() );
+        if ( payload.particleSystemsSlice.isValid() )
+            memcpy( payload.particleSystemsSlice.cpuAddress, systems.data(), payload.particleSystemsSlice.size );
 
-            if ( payload.lightsSlice.isValid() )
-            {
-                memcpy( payload.lightsSlice.cpuAddress, lights.data(), payload.lightsSlice.size );
-            }
-        } else
-        {
-            // DUMMY
-            payload.lightsSlice       = currentSSBOAlloc.allocate<GPULight>( 1 );
-            payload.lightsSlice.count = 0;
-            if ( payload.lightsSlice.cpuAddress )
-                memset( payload.lightsSlice.cpuAddress, 0, payload.lightsSlice.size );
-        }
-    }
-    // =================================================================================
-    // 6. ENV DATA (SSBO - Structured Buffer)
-    // =================================================================================
+        payload.particleCountsResetSlice = currentSSBOAlloc.allocate<u32>( systems.size() );
+
+        if ( payload.particleCountsResetSlice.isValid() )
+            memset( payload.particleCountsResetSlice.cpuAddress, 0, payload.particleCountsResetSlice.size );
+    } else
     {
-        const auto& envs = _gpuScene.environments();
-
-        if ( !envs.isEmpty() )
-        {
-            payload.envsSlice = currentSSBOAlloc.allocate<GPUEnvironment>( envs.size() );
-
-            if ( payload.envsSlice.isValid() )
-            {
-                memcpy( payload.envsSlice.cpuAddress, envs.data(), payload.envsSlice.size );
-            }
-        } else
-        {
-            // DUMMY
-            payload.envsSlice       = currentSSBOAlloc.allocate<GPUEnvironment>( 1 );
-            payload.envsSlice.count = 0;
-            if ( payload.envsSlice.cpuAddress )
-                memset( payload.envsSlice.cpuAddress, 0, payload.envsSlice.size );
-        }
-    }
-
-    // =================================================================================
-    // 7. INSTANCE REDIRECTION DATA (for true instancing) (SSBO - Structured Buffer)
-    // =================================================================================
-    {
-        const auto& sortedKeys = _gpuScene.getSortedKeys();
-
-        if ( !sortedKeys.isEmpty() )
-        {
-            payload.redirectSlice = currentSSBOAlloc.allocate<u32>( sortedKeys.size() );
-
-            if ( payload.redirectSlice.isValid() )
-            {
-                auto* redirectPtr = (u32*)payload.redirectSlice.cpuAddress;
-
-                for ( size_t i = 0; i < sortedKeys.size(); ++i )
-                {
-                    redirectPtr[i] = sortedKeys[i].originalInstanceIdx;
-                }
-            }
-        } else
-        {
-            payload.redirectSlice       = currentSSBOAlloc.allocate<u32>( 1 );
-            payload.redirectSlice.count = 0;
-            if ( payload.redirectSlice.cpuAddress )
-                memset( payload.redirectSlice.cpuAddress, 0, payload.redirectSlice.size );
-        }
-    }
-
-    // =================================================================================
-    // 8. TEXTURE DATA (GPUScene texture cache -> slot to bindless heap index) (SSBO - Structured Buffer)
-    // =================================================================================
-    {
-        const auto& textures = _gpuScene.textures();
-
-        if ( !textures.empty() )
-        {
-            payload.texturesSlice = currentSSBOAlloc.allocate<GPUTexture>( textures.size() );
-
-            if ( payload.texturesSlice.isValid() )
-            {
-                memcpy( payload.texturesSlice.cpuAddress, textures.data(), payload.texturesSlice.size );
-            }
-        } else
-        {
-            // DUMMY
-            payload.texturesSlice       = currentSSBOAlloc.allocate<GPUTexture>( 1 );
-            payload.texturesSlice.count = 0;
-            if ( payload.texturesSlice.cpuAddress )
-                memset( payload.texturesSlice.cpuAddress, 0, payload.texturesSlice.size );
-        }
-    }
-
-    // =================================================================================
-    // 9. PARTICLE SYSTEMS (SSBO - Structured Buffer)
-    // =================================================================================
-    {
-        const auto& systems = _gpuScene.particleSystems();
-
-        if ( !systems.isEmpty() )
-        {
-            payload.particleSystemsSlice = currentSSBOAlloc.allocate<GPUParticleSystem>( systems.size() );
-
-            if ( payload.particleSystemsSlice.isValid() )
-                memcpy( payload.particleSystemsSlice.cpuAddress, systems.data(), payload.particleSystemsSlice.size );
-
-            payload.particleCountsResetSlice = currentSSBOAlloc.allocate<u32>( systems.size() );
-
-            if ( payload.particleCountsResetSlice.isValid() )
-                memset( payload.particleCountsResetSlice.cpuAddress, 0, payload.particleCountsResetSlice.size );
-        } else
-        {
-            // DUMMY
-            payload.particleSystemsSlice       = currentSSBOAlloc.allocate<GPUParticleSystem>( 1 );
-            payload.particleSystemsSlice.count = 0;
-            if ( payload.particleSystemsSlice.cpuAddress )
-                memset( payload.particleSystemsSlice.cpuAddress, 0, payload.particleSystemsSlice.size );
-        }
+        // DUMMY
+        payload.particleSystemsSlice       = currentSSBOAlloc.allocate<GPUParticleSystem>( 1 );
+        payload.particleSystemsSlice.count = 0;
+        if ( payload.particleSystemsSlice.cpuAddress )
+            memset( payload.particleSystemsSlice.cpuAddress, 0, payload.particleSystemsSlice.size );
     }
 
     return payload;
 }
+
+#pragma endregion
+#pragma region Indirect Upload
 
 IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
     Graphics::BufferLinearAllocator<>& currentSSBOAlloc,
@@ -916,23 +835,41 @@ IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
     const auto& meshes     = _gpuScene.meshes();
 
     IndirectCommandPayload payload;
-    if ( sortedKeys.isEmpty() )
+    if ( sortedKeys.empty() )
         return payload;
+
+    const bool useGPUCulling = _settings.common.flags & RendererEnableGPUCulling;
+    const bool hasShadows    = !_gpuScene.shadows().empty();
+
+    // Shadow commands draw every cascade of a light in one dispatch (Z = slices). With shadows, both lists are split for it
+    // so they keep the same commands (shared batches and batch map). Without shadows, the main list is split as a Z = 1 dispatch
+    constexpr u32 SHADOW_VIEWS = Config::CSM_MAX_SLICES;
+    const u32     splitViews   = hasShadows ? SHADOW_VIEWS : 1u;
 
     // 1. ALLOCATIONS
     // =================================================================================
 
     // One command per (pso bundle, mesh), plus the splits of instance runs bigger than a single DispatchMesh
-    constexpr u32 MIN_INSTANCES_PER_COMMAND = Config::MAX_MESH_DISPATCH_GROUPS / Config::MAX_MESH_DISPATCH_GROUPS_PER_DIMENSION;
-    size_t        maxPossibleCommands       = meshes.size() * _mtlLib.getArchetypesCount() + sortedKeys.size() / MIN_INSTANCES_PER_COMMAND;
-    maxPossibleCommands                     = std::max<size_t>( maxPossibleCommands, 1 );
+    const u32 minInstancesPerCommand = Config::MAX_MESH_DISPATCH_GROUPS / ( Config::MAX_MESH_DISPATCH_GROUPS_PER_DIMENSION * splitViews );
+    size_t    maxPossibleCommands    = meshes.size() * _mtlLib.getArchetypesCount() + sortedKeys.size() / minInstancesPerCommand;
+    maxPossibleCommands              = std::max<size_t>( maxPossibleCommands, 1 );
 
     auto cmdAlloc = currentIndirectAlloc.allocate<Graphics::RHI::DispatchMeshIndirectCommand>( maxPossibleCommands );
 
     if ( !cmdAlloc.isValid() )
         return payload;
 
+    // Shadow copy of the commands (Z = slices). Without room, this frame has no shadows
+    Graphics::BufferSlice shadowCmdAlloc {};
+    if ( hasShadows )
+    {
+        shadowCmdAlloc = currentIndirectAlloc.allocate<Graphics::RHI::DispatchMeshIndirectCommand>( maxPossibleCommands );
+        if ( !shadowCmdAlloc.isValid() )
+            AXION_LOG_WARN( Logger::Module::Core, "Indirect upload budget exceeded: shadow commands skipped this frame" );
+    }
+
     auto*      cmdPtr       = (Graphics::RHI::DispatchMeshIndirectCommand*)cmdAlloc.cpuAddress;
+    auto*      shadowCmdPtr = shadowCmdAlloc.isValid() ? (Graphics::RHI::DispatchMeshIndirectCommand*)shadowCmdAlloc.cpuAddress : nullptr;
     const auto RHI_CMD_SIZE = sizeof( Graphics::RHI::DispatchMeshIndirectCommand );
 
     // Amplification groups per instance: each one culls a chunk of meshlets
@@ -940,11 +877,11 @@ IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
     // Meshes not placed in a geometry page yet (upload budget) dispatch nothing: their heap IDs are invalid
     auto residentMeshletChunks = [&]( const GPUMesh& mesh ) { return mesh.geometryPageID != AXION_INVALID_U32 ? meshletChunks( mesh.meshletCount ) : 0u; };
 
-    // DispatchMesh grid = ( meshlet chunks, instances, 1 ) is limited per dimension and in total groups
+    // DispatchMesh grid = ( meshlet chunks, instances, views ) is limited per dimension and in total groups.
+    // With shadows, split for their views (Z) even in the main list, so both lists keep the same commands
     auto maxInstancesPerCommand = [&]( u32 meshletCount ) {
-        const u32 chunks = meshletChunks( meshletCount );
-        return chunks == 0 ? Config::MAX_MESH_DISPATCH_GROUPS_PER_DIMENSION
-                           : std::min( Config::MAX_MESH_DISPATCH_GROUPS_PER_DIMENSION, Config::MAX_MESH_DISPATCH_GROUPS / chunks );
+        const u32 groupsPerInstance = std::max( meshletChunks( meshletCount ), 1u ) * splitViews;
+        return std::min( Config::MAX_MESH_DISPATCH_GROUPS_PER_DIMENSION, Config::MAX_MESH_DISPATCH_GROUPS / groupsPerInstance );
     };
 
     payload.batches.reserve( _mtlLib.getArchetypesCount() ); // Optimistic
@@ -967,12 +904,31 @@ IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
 
     u32*                  indirectCmdMapPtr = nullptr;
     Graphics::BufferSlice cmdMapAlloc {};
-    const bool            useGPUCulling = _settings.common.flags & RendererEnableGPUCulling;
+
     if ( useGPUCulling )
     {
         cmdMapAlloc       = currentSSBOAlloc.allocate<u32>( sortedKeys.size() );
         indirectCmdMapPtr = (u32*)cmdMapAlloc.cpuAddress;
     }
+
+    auto emitCommand = [&]( u32 baseInstanceID, const GPUMesh& mesh, u32 instanceCount ) {
+        Graphics::RHI::DispatchMeshIndirectCommand cmd;
+        cmd.baseInstanceID    = baseInstanceID;
+        cmd.threadGroupCountX = residentMeshletChunks( mesh );
+        cmd.threadGroupCountY = useGPUCulling ? 0 : instanceCount; // GPU culling fills it with the visible ones (per region)
+        cmd.threadGroupCountZ = 1;
+        cmdPtr[cmdWriteIdx]   = cmd;
+
+        if ( shadowCmdPtr )
+        {
+            cmd.threadGroupCountZ     = SHADOW_VIEWS; // One amplification layer per cascade
+            cmd.threadGroupCountY     = instanceCount;
+            shadowCmdPtr[cmdWriteIdx] = cmd;
+        }
+
+        cmdWriteIdx++;
+        cmdsInCurrentArch++;
+    };
 
     for ( size_t i = 0; i < sortedKeys.size(); ++i )
     {
@@ -985,16 +941,7 @@ IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
 
         if ( breakInstancing && instanceAccumulator > 0 )
         {
-            Graphics::RHI::DispatchMeshIndirectCommand cmd;
-            cmd.baseInstanceID    = batchStartOffsetInRedirect;
-            cmd.threadGroupCountX = residentMeshletChunks( lastMesh );
-            cmd.threadGroupCountY = useGPUCulling ? 0 : instanceAccumulator; // GPU culling fills it with the visible ones
-            cmd.threadGroupCountZ = 1;
-
-            cmdPtr[cmdWriteIdx] = cmd;
-
-            cmdWriteIdx++;
-            cmdsInCurrentArch++;
+            emitCommand( batchStartOffsetInRedirect, lastMesh, instanceAccumulator );
 
             // Reset
             instanceAccumulator        = 0;
@@ -1027,16 +974,7 @@ IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
     // =================================================================================
 
     if ( instanceAccumulator > 0 )
-    {
-        Graphics::RHI::DispatchMeshIndirectCommand cmd;
-        cmd.baseInstanceID    = batchStartOffsetInRedirect;
-        cmd.threadGroupCountX = residentMeshletChunks( lastMesh );
-        cmd.threadGroupCountY = useGPUCulling ? 0 : instanceAccumulator; // GPU culling fills it with the visible ones
-        cmd.threadGroupCountZ = 1;
-
-        cmdPtr[cmdWriteIdx++] = cmd;
-        cmdsInCurrentArch++;
-    }
+        emitCommand( batchStartOffsetInRedirect, lastMesh, instanceAccumulator );
 
     // Last Render Batch
     if ( cmdsInCurrentArch > 0 )
@@ -1052,6 +990,13 @@ IndirectCommandPayload Rasterizer::uploadIndirectCommandData(
     payload.commandBufferSlice      = cmdAlloc;
     payload.commandBufferSlice.size = cmdWriteIdx * RHI_CMD_SIZE;
     payload.batchMapSlice           = cmdMapAlloc;
+
+    // Same command count and batch offsets as the main list
+    if ( shadowCmdPtr )
+    {
+        payload.shadowcommandBufferSlice      = shadowCmdAlloc;
+        payload.shadowcommandBufferSlice.size = cmdWriteIdx * RHI_CMD_SIZE;
+    }
 
     return payload;
 }

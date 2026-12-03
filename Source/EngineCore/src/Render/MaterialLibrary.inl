@@ -70,7 +70,6 @@ u32 MaterialLibrary<PassCount>::getArchetypeID( StringView name ) const {
     if ( auto it = _archetypeLookup.find( name ); it != _archetypeLookup.end() )
         return it->second;
 
-   
     AXION_LOG_ERROR( Logger::Module::Core, "Material archetype '{}' not registered", name );
     return AXION_INVALID_U32;
 }
@@ -98,7 +97,7 @@ void MaterialLibrary<PassCount>::registerShaders( Graphics::IShaderRegistry& sha
         for ( u32 passId = 0; passId < PassCount; ++passId )
         {
             const auto& passProfile = _passProfiles[passId];
-            String64 shaderName = passProfile.needsSpecialization ? passProfile.name + "_shader_" + arch.name : passProfile.name + "_shader";
+            String64    shaderName  = passProfile.needsSpecialization ? passProfile.name + "_shader_" + arch.name : passProfile.name + "_shader";
 
             auto builder = shaders.shader( shaderName )
                                .path( passProfile.shaderPath )
@@ -109,8 +108,6 @@ void MaterialLibrary<PassCount>::registerShaders( Graphics::IShaderRegistry& sha
 
             for ( const auto& includePath : passProfile.includePaths )
                 builder.include( includePath );
-
-           
 
             if ( passProfile.needsSpecialization )
             {
@@ -205,8 +202,12 @@ void MaterialLibrary<PassCount>::updatePipelines( Graphics::IPipelineRegistry& p
                         auto builder = pipelines.graphic( pipName ).shader( shaderHandle ).setLayout( passProfile.layoutHandle );
 
                         Graphics::RHI::RasterizerState rasterizerState;
-                        rasterizerState.fillMode = finalState.fillMode; // Likely to be extended in the future
+                        rasterizerState.fillMode             = finalState.fillMode; // Likely to be extended in the future
+                        rasterizerState.depthClipEnable      = passProfile.depthState.depthClip;
+                        rasterizerState.depthBiasClamp       = passProfile.depthState.depthBiasClamp;
+                        rasterizerState.slopeScaledDepthBias = passProfile.depthState.slopeScaledDepthBias;
                         builder.setRasterizer( rasterizerState );
+
                         builder.setTopology( finalState.topology );
                         builder.cullMode( finalState.cullMode );
                         builder.setDepthStencilState( { .depthEnable    = finalState.depthTest,
@@ -242,8 +243,12 @@ void MaterialLibrary<PassCount>::updatePipelines( Graphics::IPipelineRegistry& p
                         auto builder = pipelines.mesh( pipName ).shader( shaderHandle ).setLayout( passProfile.layoutHandle );
 
                         Graphics::RHI::RasterizerState rasterizerState;
-                        rasterizerState.fillMode = finalState.fillMode;
+                        rasterizerState.fillMode             = finalState.fillMode;
+                        rasterizerState.depthClipEnable      = passProfile.depthState.depthClip;
+                        rasterizerState.depthBiasClamp       = passProfile.depthState.depthBiasClamp;
+                        rasterizerState.slopeScaledDepthBias = passProfile.depthState.slopeScaledDepthBias;
                         builder.setRasterizer( rasterizerState );
+
                         builder.cullMode( finalState.cullMode );
                         builder.setDepthStencilState( { .depthEnable    = finalState.depthTest,
                                                         .depthWriteMask = finalState.depthWrite,
@@ -270,7 +275,7 @@ void MaterialLibrary<PassCount>::updatePipelines( Graphics::IPipelineRegistry& p
                         ///////////////////////
                         ///////////////////////
                         ///////////////////////
-                        newBundle.handles[passId] = {/*INVALID*/};
+                        newBundle.handles[passId] = { /*INVALID*/ };
                     }
                     break;
                 }
@@ -279,7 +284,7 @@ void MaterialLibrary<PassCount>::updatePipelines( Graphics::IPipelineRegistry& p
                     arch.statelessPipelines[passId] = newBundle.handles[passId];
             }
 
-            newBundle.built          = true;
+            newBundle.built             = true;
             _pipelineCache[psoBundleID] = std::move( newBundle );
         }
     }

@@ -40,6 +40,7 @@ void GPUScene::reset( float dt ) {
     _shadows.clear();
     _shadowViews.clear();
     _sortedKeys.clear();
+    _csmInstanceRedirection.clear();
 }
 
 #pragma region Instances
@@ -93,7 +94,7 @@ void GPUScene::processInstances( const Scene::Scene& cpuScene, IMaterialLibrary&
         instance.active     = meshComp.isVisible();
         instance.raytraced  = meshComp.isRaytraced() || forceRaytrace ? 1 : 0;
 
-        _instances.pushBack( instance );
+        _instances.push_back( instance );
 
         if ( sort )
         {
@@ -110,7 +111,7 @@ void GPUScene::processInstances( const Scene::Scene& cpuScene, IMaterialLibrary&
             key.key                 = makeSortKey( psoBundleID, gpuMeshID );
             key.originalInstanceIdx = (u32)_instances.size() - 1;
 
-            _sortedKeys.pushBack( key );
+            _sortedKeys.push_back( key );
         }
     }
 
@@ -210,7 +211,7 @@ void GPUScene::processParticles( const Scene::Scene& cpuScene, IMaterialLibrary&
         gpuSystem.reset   = buffer.needsReset;
         buffer.needsReset = false;
 
-        _particleSystems.pushBack( gpuSystem );
+        _particleSystems.push_back( gpuSystem );
     }
 
     // Quick sort. The systems themselves, not keys: their index (commands, visible counts, VisBuffer) only lives one frame
@@ -543,6 +544,7 @@ void GPUScene::processLights( const Scene::Scene&              cpuScene,
     _lights.reserve( lightCount );
     _shadows.reserve( lightCount );
     _shadowViews.reserve( lightCount * 6 );
+    _csmInstanceRedirection.reserve( 3 );
 
     // The cascades are fitted to the camera frustum: without a camera, no light gets a CSM
     const bool hasCamera = cameraEntity && cameraEntity.hasComponent<Scene::CameraComponent>() &&
@@ -568,74 +570,101 @@ void GPUScene::processLights( const Scene::Scene&              cpuScene,
         {
             // Process shadow (CSM: directional lights only, other types will go to the shadow atlas)
             //----------------------------------------------------------------------------------------
-            if ( lightComp.castsShadows() && lightComp.getType() == Scene::LightComponent::Type::Directional && hasCamera )
+            if ( lightComp.castsShadows() && hasCamera )
             {
-                // Process persistent CSM data
-                const u32 csmSlot = processCSM( entity, smSettings.cascadedSMRes ); 
-                const u32 csmRes  = _csmCache.cache[csmSlot].res;
-
-                const auto& camComp     = cameraEntity.getComponent<Scene::CameraComponent>();
-                const auto& camTrans    = cameraEntity.getComponent<Scene::TransformComponent>();
-                const float aspect      = resolution.height > 0 ? (float)resolution.width / (float)resolution.height : 1.0f;
-                const bool  perspective = camComp.getProjectionType() == Scene::CameraComponent::ProjectionType::Perspective;
-
-                // Unjittered camera: the TAA jitter must not move the cascades.
-                // The log splits need a near plane > 0 (an ortho camera may have 0)
-                const float shadowNear = Math::max( camComp.getNearPlane(), 1e-3f );
-                const float shadowFar  = Math::max( Math::min( camComp.getFarPlane(), lightComp.getShadowDistance() ), shadowNear * 2.0f );
-                const auto  lightDir   = Math::normalize( transComp.forward() );
-
-                auto createCascadeViewProj = []( const Math::Vec3& dir, const Math::BoundingSphere& sphere, u32 mapRes ) {
-                    // Rotation only: it changes only when the light rotates, so the snapping grid stays fixed in the world
-                    const Math::Vec3 up        = std::abs( dir.y ) > 0.99f ? Math::Vec3( 0.0f, 0.0f, 1.0f ) : Math::Vec3( 0.0f, 1.0f, 0.0f );
-                    const Math::Mat4 lightView = Math::MTX::lookAt( Math::Vec3( 0.0f ), dir, up );
-
-                    Math::Vec3 center = Math::Vec3( lightView * Math::Vec4( sphere.center, 1.0f ) );
-
-                    const float texelSize = 2.0f * sphere.radius / (float)mapRes;
-                    center.x              = std::floor( center.x / texelSize ) * texelSize;
-                    center.y              = std::floor( center.y / texelSize ) * texelSize;
-
-                    // The light view looks down -Z: the sphere covers the view distances [-center.z - r, -center.z + r].
-                    // Casters between the light and the box fall in front of the near plane: the shadow pass must disable depth clip (pancaking) to keep them
-                    const Math::Mat4 proj = Math::MTX::ortho( center.x - sphere.radius, center.x + sphere.radius, center.y - sphere.radius, center.y + sphere.radius, -center.z - sphere.radius, -center.z + sphere.radius );
-                    return proj * lightView;
-                };
-
-                GPUShadow shadow {};
-                shadow.mapSRVHeapID = _csmCache.cache[csmSlot].srvHeapID; // INVALID until its texture exists (next frame): skip the shadow then
-                shadow.firstView    = (u32)_shadowViews.size();
-                shadow.viewCount    = smSettings.maxCascades;
-                shadow.splitsFar    = Math::Vec4( 0.0f );
-
-                float sliceNear = shadowNear;
-                for ( u32 cascade = 0; cascade < smSettings.maxCascades; ++cascade )
+                switch ( lightComp.getType() )
                 {
-                    const float sliceFar = Math::computeCascadeSplit( cascade, smSettings.maxCascades, shadowNear, shadowFar, lightComp.getCascadeSplitLambda() );
+                    case Scene::LightComponent::Type::Directional: {
+                        // Process persistent CSM data
+                        const u32 csmSlot = processCSM( entity, smSettings.cascadedSMRes );
+                        const u32 csmRes  = _csmCache.cache[csmSlot].res;
 
-                    const Math::BoundingSphere sphere =
-                        perspective ? Math::computePerspectiveSliceSphere( camTrans.getTranslation(), camTrans.forward(), Math::radians( camComp.getFOV() ), aspect, sliceNear, sliceFar )
-                                    : Math::computeOrthoSliceSphere( camTrans.getTranslation(), camTrans.forward(), camComp.getOrthoSize(), aspect, sliceNear, sliceFar );
+                        const auto& camComp     = cameraEntity.getComponent<Scene::CameraComponent>();
+                        const auto& camTrans    = cameraEntity.getComponent<Scene::TransformComponent>();
+                        const float aspect      = resolution.height > 0 ? (float)resolution.width / (float)resolution.height : 1.0f;
+                        const bool  perspective = camComp.getProjectionType() == Scene::CameraComponent::ProjectionType::Perspective;
 
-                    const Math::Mat4 viewProj = createCascadeViewProj( lightDir, sphere, csmRes );
+                        // Unjittered camera: the TAA jitter must not move the cascades.
+                        // The log splits need a near plane > 0 (an ortho camera may have 0)
+                        const float shadowNear = Math::max( camComp.getNearPlane(), 1e-3f );
+                        const float shadowFar  = Math::max( Math::min( camComp.getFarPlane(), lightComp.getShadowDistance() ), shadowNear * 2.0f );
+                        const auto  lightDir   = Math::normalize( transComp.forward() );
 
-                    GPUShadowView view;
-                    view.viewProj = transpose ? Math::MTX::transpose( viewProj ) : viewProj;
-                    view.params   = Math::Vec4( 2.0f * sphere.radius / (float)csmRes, // Texel world size
-                                                (float)cascade,                       // Slice
-                                                0.0f,
-                                                0.0f );
-                    _shadowViews.pushBack( view );
+                        auto createCascadeViewProj = []( const Math::Vec3& dir, const Math::BoundingSphere& sphere, u32 mapRes ) {
+                            // Rotation only: it changes only when the light rotates, so the snapping grid stays fixed in the world
+                            const Math::Vec3 up        = std::abs( dir.y ) > 0.99f ? Math::Vec3( 0.0f, 0.0f, 1.0f ) : Math::Vec3( 0.0f, 1.0f, 0.0f );
+                            const Math::Mat4 lightView = Math::MTX::lookAt( Math::Vec3( 0.0f ), dir, up );
 
-                    shadow.splitsFar[cascade] = sliceFar;
-                    sliceNear                 = sliceFar;
+                            Math::Vec3 center = Math::Vec3( lightView * Math::Vec4( sphere.center, 1.0f ) );
+
+                            const float texelSize = 2.0f * sphere.radius / (float)mapRes;
+                            center.x              = std::floor( center.x / texelSize ) * texelSize;
+                            center.y              = std::floor( center.y / texelSize ) * texelSize;
+
+                            // The light view looks down -Z: the sphere covers the view distances [-center.z - r, -center.z + r].
+                            // Casters between the light and the box fall in front of the near plane: the shadow pass must disable depth clip (pancaking) to keep them
+                            const Math::Mat4 proj = Math::MTX::ortho( center.x - sphere.radius, center.x + sphere.radius, center.y - sphere.radius, center.y + sphere.radius, -center.z - sphere.radius, -center.z + sphere.radius );
+                            return proj * lightView;
+                        };
+
+                        GPUShadow shadow {};
+                        shadow.mapSRVHeapID    = _csmCache.cache[csmSlot].srvHeapID; // INVALID until its texture exists (next frame): skip the shadow then
+                        shadow.firstView       = (u32)_shadowViews.size();
+                        shadow.viewCount       = smSettings.maxCascades;
+                        shadow.shadowCacheID   = csmSlot;
+                        shadow.splitsFar       = Math::Vec4( 0.0f );
+                        shadow.srcDir_Position = Math::Vec4( lightDir, 0.0f );
+                        shadow.samplerID       = smSettings.cascadedSMSamplerID;
+                        shadow.constantBias    = lightComp.getShadowBias();
+                        shadow.normalOffset    = lightComp.getShadowNormalOffset();
+
+                        float sliceNear = shadowNear;
+                        for ( u32 cascade = 0; cascade < smSettings.maxCascades; ++cascade )
+                        {
+                            const float sliceFar = Math::computeCascadeSplit( cascade, smSettings.maxCascades, shadowNear, shadowFar, lightComp.getCascadeSplitLambda() );
+
+                            const Math::BoundingSphere sphere =
+                                perspective ? Math::computePerspectiveSliceSphere( camTrans.getTranslation(), camTrans.forward(), Math::radians( camComp.getFOV() ), aspect, sliceNear, sliceFar )
+                                            : Math::computeOrthoSliceSphere( camTrans.getTranslation(), camTrans.forward(), camComp.getOrthoSize(), aspect, sliceNear, sliceFar );
+
+                            const Math::Mat4 viewProj = createCascadeViewProj( lightDir, sphere, csmRes );
+
+                            // Create view struct
+                            GPUShadowView view;
+                            view.viewProj = transpose ? Math::MTX::transpose( viewProj ) : viewProj;
+                            view.params   = Math::Vec4( 2.0f * sphere.radius / (float)csmRes, // Texel world size
+                                                        (float)cascade,                       // Slice
+                                                        0.0f,
+                                                        0.0f );
+
+                            const Math::Frustum frustum = Math::createFrustumFromMatrix( viewProj );
+                            memcpy( view.frustrumPlanes, frustum.planes, sizeof( view.frustrumPlanes ) );
+                            view.frustrumPlanes[4] = Math::Vec4( 0, 0, 0, 1 ); // NECESARY FOR PANCAKING
+
+                            _shadowViews.push_back( view );
+
+                            shadow.splitsFar[cascade] = sliceFar;
+                            sliceNear                 = sliceFar;
+                        }
+
+                        shadowIndex = (u32)_shadows.size();
+                        _shadows.push_back( shadow );
+                        _csmInstanceRedirection.push_back( shadowIndex );
+                    }
+                    break;
+                    case Scene::LightComponent::Type::Spot:
+
+                        /* TBD */
+                        break;
+                    case Scene::LightComponent::Type::Point:
+
+                        /* TBD */
+                        break;
+
+                    default:
+                        break;
                 }
-
-                shadowIndex = (u32)_shadows.size();
-                _shadows.pushBack( shadow );
             }
-
-            // TBD: Normal shadow map in shadow atlas
         }
 
         light.settings = { Math::radians( lightComp.getInnerAngle() * 0.5f ),
@@ -657,7 +686,7 @@ void GPUScene::processLights( const Scene::Scene&              cpuScene,
             finalColor.z,
             lightComp.getRange() };
 
-        _lights.pushBack( light );
+        _lights.push_back( light );
     }
 }
 
@@ -767,7 +796,7 @@ void GPUScene::processEnvironments( const Scene::Scene& cpuScene ) {
         env.skyColor_Intensity = Math::Vec4( envComp.getSkyColor(), envComp.getIntensity() );
         env.rotation_BlendDist = Math::Vec4( transComp.getRotation().x, transComp.getRotation().y, transComp.getRotation().z, envComp.getBlendDistance() );
 
-        _environments.pushBack( env );
+        _environments.push_back( env );
     }
 }
 

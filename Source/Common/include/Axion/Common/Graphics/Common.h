@@ -285,7 +285,6 @@ enum class TextureDimension : byte
     Texture2DMS,
     Texture2DMSArray,
     Texture3D
-
 };
 
 enum class Filter
@@ -507,6 +506,7 @@ struct RenderState {
     Graphics::CompareOp         depthOp    = Graphics::CompareOp::LessEqual;
     bool                        depthWrite = true;
     bool                        depthTest  = true;
+
     // To be extended later ...
 
     bool operator==( const RenderState& o ) const {
@@ -522,6 +522,7 @@ struct RenderState {
         return !operator==( o );
     };
 };
+
 
 /// @brief GPU time of a RenderGraph pass, its barriers included
 struct GPUPassTiming {

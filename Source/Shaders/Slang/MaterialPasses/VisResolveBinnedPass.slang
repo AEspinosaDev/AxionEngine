@@ -1,8 +1,8 @@
 #include "Defines.slang" // PUSH_CONSTANT / SPACE_* / DECLARE_* macros
 import MaterialCommon;
 import IMaterial;
-import VisObject;
-#include "Vis.slang" // computeBarycentrics, loadVisSurface
+import MeshObject;  // MeshInstance, MeshParticle, isMeshParticle
+import MeshShading; // loadMeshSurface
 
 // -----------------------------------------------------------
 // PASS I/O (Space 1)
@@ -42,10 +42,10 @@ void csResolve<T : IMaterial>( uint3 dispatchThreadID: SV_DispatchThreadID ) {
 
     SurfaceData surface;
     uint        materialID;
-    if ( isVisParticle( instanceID ) )
-        loadVisSurface( VisParticle( instanceID ), triangleID, ndc, surface, materialID );
+    if ( isMeshParticle( instanceID ) )
+        loadMeshSurface( MeshParticle( instanceID ), triangleID, ndc, surface, materialID );
     else
-        loadVisSurface( VisInstance( instanceID - 1u ), triangleID, ndc, surface, materialID );
+        loadMeshSurface( MeshInstance( instanceID - 1u ), triangleID, ndc, surface, materialID );
 
     T material;
     material.init( materialID );

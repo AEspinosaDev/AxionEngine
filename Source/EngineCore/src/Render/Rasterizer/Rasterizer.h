@@ -18,10 +18,11 @@
 #include <Render/PassManager.h>
 
 // Generic Passes
-#include <Render/GenericPasses/TAAPass.hpp>
 #include <Render/GenericPasses/FXAAPass.hpp>
 #include <Render/GenericPasses/IndirectUploadPass.hpp>
+#include <Render/GenericPasses/TAAPass.hpp>
 #include <Render/GenericPasses/ToneMappingPass.hpp>
+
 // Rasterizer Passes
 #include <Render/Rasterizer/Passes/BinClassifyPass.hpp>
 #include <Render/Rasterizer/Passes/BinClearPass.hpp>
@@ -34,6 +35,7 @@
 #include <Render/Rasterizer/Passes/VisResolveBinnedPass.hpp>
 #include <Render/Rasterizer/Passes/VisResolveNaivePass.hpp>
 #include <Render/Rasterizer/Passes/WriteParticleCommandsPass.hpp>
+#include <Render/Rasterizer/Passes/CSMPass.hpp>
 
 AXION_NAMESPACE_BEGIN
 
@@ -80,14 +82,16 @@ private:
         Graphics::BufferSlice texturesSlice;
         Graphics::BufferSlice particleSystemsSlice;
         Graphics::BufferSlice particleCountsResetSlice;
+        Graphics::BufferSlice shadowSlice;
+        Graphics::BufferSlice shadowViewsSlice;
     };
+    
 
     TransientPayload       uploadTransientData( Graphics::BufferLinearAllocator<>& currentUBOAlloc,
                                                 Graphics::BufferLinearAllocator<>& currentSSBOAlloc );
     IndirectCommandPayload uploadIndirectCommandData( Graphics::BufferLinearAllocator<>& currentSSBOAlloc,
                                                       Graphics::BufferLinearAllocator<>& currentIndirectAlloc );
 
-    /// @brief Resolve bins of the frame: one per resolve PSO used by the drawn bundles (instances and particles)
     struct BinningPayload {
         Graphics::BufferSlice                      bundleToBinSlice; ///< psoBundleID -> bin (BIN_NONE if not drawn), read by the classify pass
         SmallVector<u32, Config::MAX_RESOLVE_BINS> binBundles;       ///< bin -> a psoBundleID of it, to bind its resolve PSO

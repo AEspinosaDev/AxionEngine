@@ -34,7 +34,7 @@ public struct PhongMaterial : IMaterial {
 
     [mutating]
     public void init( uint materialID ) {
-        MaterialData header = getMaterialData( materialID );
+        GPUMaterial header = getMaterialData( materialID );
         payload             = PhongPayload.load( header.bufferOffset );
     }
 
@@ -63,7 +63,7 @@ public struct PhongMaterial : IMaterial {
         uint lightCount = gFrame.getLightCount();
         for ( uint i = 0; i < lightCount; ++i )
         {
-            LightData light = gLights[i];
+            GPULight light = gLights[i];
             if ( !light.isActive )
                 continue;
 

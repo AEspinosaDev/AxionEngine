@@ -81,7 +81,9 @@ struct FrameResources {
     Graphics::BufferHandle            indirectStagingBufferHandle;
     Graphics::BufferLinearAllocator<> indirectAllocator;
     Graphics::BufferHandle            indirectBufferHandle;
-    Graphics::BufferHandle            culledInstanceBufferHandle;
+
+    // Culled Instance Buffer
+    Graphics::BufferHandle culledInstanceBufferHandle;
 
     // Particle systems
     Graphics::BufferHandle particleVisibleCountBufferHandle; ///< Visible particles per system (written by their update)
@@ -101,16 +103,20 @@ struct GPUResources {
     Graphics::BufferHandle               mtlBufferHandle;
     Graphics::BufferGPUFreeListAllocator mtlAllocator;
 
+    // Textures
     Vector<Graphics::TextureHandle> materialTextureHandles; ///< Indexed by GPUScene texture slot
     Graphics::TextureHandle         fallbackTexture2DHandle;
-    Graphics::SamplerHandle         fallbackSamplerHandle;
-    Graphics::SamplerHandle         linearClampSamplerHandle; ///< Screen space resampling (TAA history): no wrapping at the borders
 
+    // Samplers
+    Graphics::SamplerHandle fallbackSamplerHandle;
+    Graphics::SamplerHandle linearClampSamplerHandle; ///< Screen space resampling (TAA history): no wrapping at the borders
+    Graphics::SamplerHandle shadowCmpSamplerHandle;
+    
     // Particle systems
     Vector<ParticleSystemBuffers> particleBuffers; ///< Indexed by GPUScene particle buffer slot
 
     // Cascaded Shadow Maps
-    SmallVector<Graphics::TextureHandle, 3> csmTextureHandles; ///< Indexed by GPUScene CSM slot
+    SmallVector<Graphics::TextureHandle, Config::MAX_EXPECTED_CSM_COUNT> csmTextureHandles; ///< Indexed by GPUScene CSM slot
 
     SmallVector<FrameResources, 3> frame;
 };

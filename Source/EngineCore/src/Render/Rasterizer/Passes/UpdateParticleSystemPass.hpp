@@ -17,10 +17,10 @@ public:
         Graphics::RGResourceHandle               outVisibleCountsHandle;   ///< Visible particles per system
         STLW::Vector<Graphics::RGResourceHandle> outParticleBufferHandles; ///< Data + visible list of every system. Written through the bindless heap: invisible to the graph
 
-        Graphics::BufferSlice            inResetCountsSlice;               ///< Zeros (CPU upload)
-        Graphics::RHI::IDescriptorSet*   transientDescriptorSet = nullptr; ///< Frame set: gFrame, gMeshes, gParticleSystems
-        const Vector<GPUParticleSystem>* systems                = nullptr;
-        float                            deltaTime              = 0.0f;
+        Graphics::BufferSlice                  inResetCountsSlice;               ///< Zeros (CPU upload)
+        Graphics::RHI::IDescriptorSet*         transientDescriptorSet = nullptr; ///< Frame set: gFrame, gMeshes, gParticleSystems
+        const STLW::Vector<GPUParticleSystem>* systems                = nullptr;
+        float                                  deltaTime              = 0.0f;
     };
 
     void registerShaders( Graphics::IShaderRegistry& shaders ) override {

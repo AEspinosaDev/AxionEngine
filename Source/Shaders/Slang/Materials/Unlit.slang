@@ -34,7 +34,7 @@ public struct UnlitMaterial : IMaterial {
 
     [mutating]
     public void init( uint materialID ) {
-        MaterialData header = getMaterialData( materialID );
+        GPUMaterial header = getMaterialData( materialID );
         payload             = UnlitPayload.load( header.bufferOffset );
     }
 

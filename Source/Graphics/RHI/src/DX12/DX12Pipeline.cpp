@@ -191,7 +191,7 @@ void DX12PipelineLayout::buildRootSignature( const ComPtr<ID3D12Device2>& device
     rsDesc.Desc_1_1.pStaticSamplers            = nullptr;
     rsDesc.Desc_1_1.Flags                      = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 
-    // SM 6.6: allow ResourceDescriptorHeap[] 
+    // SM 6.6: allow ResourceDescriptorHeap[]
     if ( heapDirectlyIndexed )
         rsDesc.Desc_1_1.Flags |= D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED | D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED;
 
@@ -408,6 +408,9 @@ void DX12GraphicPipeline::createPipelineState( const ComPtr<ID3D12Device2>& devi
     psoDesc.RasterizerState.FrontCounterClockwise = _desc.rasterizerState.frontCounterClockwise;
     psoDesc.RasterizerState.DepthClipEnable       = _desc.rasterizerState.depthClipEnable;
     psoDesc.RasterizerState.MultisampleEnable     = _desc.rasterizerState.multisampleEnable;
+    psoDesc.RasterizerState.DepthBias             = _desc.rasterizerState.depthBias;
+    psoDesc.RasterizerState.DepthBiasClamp        = _desc.rasterizerState.depthBiasClamp;
+    psoDesc.RasterizerState.SlopeScaledDepthBias  = _desc.rasterizerState.slopeScaledDepthBias;
 
     // Blend
     psoDesc.BlendState = CD3DX12_BLEND_DESC( D3D12_DEFAULT );
@@ -780,6 +783,9 @@ void DX12MeshPipeline::createPipelineState( const ComPtr<ID3D12Device2>& device 
     rast.FrontCounterClockwise = _desc.rasterizerState.frontCounterClockwise;
     rast.DepthClipEnable       = _desc.rasterizerState.depthClipEnable;
     rast.MultisampleEnable     = _desc.rasterizerState.multisampleEnable;
+    rast.DepthBias             = _desc.rasterizerState.depthBias;
+    rast.DepthBiasClamp        = _desc.rasterizerState.depthBiasClamp;
+    rast.SlopeScaledDepthBias  = _desc.rasterizerState.slopeScaledDepthBias;
     stream.RasterizerState     = CD3DX12_RASTERIZER_DESC( rast );
 
     CD3DX12_BLEND_DESC blend( D3D12_DEFAULT );

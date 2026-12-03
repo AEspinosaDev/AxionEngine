@@ -23,6 +23,8 @@ public:
         Graphics::RGResourceHandle inDispatchArgsHandle;
         Graphics::RGResourceHandle outColorHandle; ///< Background already written by BinClassifyPass
 
+        SmallVector<Graphics::RGResourceHandle, Rasterizer::Config::MAX_EXPECTED_CSM_COUNT> inCSM;
+
         SmallVector<u32, Rasterizer::Config::MAX_RESOLVE_BINS> binBundles; ///< bin -> a psoBundleID of it (its resolve PSO)
 
         Graphics::RHI::IDescriptorSet* transientDescriptorSet = nullptr;
@@ -35,18 +37,19 @@ public:
     void createPipelines( Graphics::IPipelineRegistry& /*pipelines*/ ) override { /*NO OP*/ }
 
     void addToGraph( Graphics::RenderGraphBuilder& builder, const Config& seedData ) {
-        builder.addPass<Config>( "Vis Resolve Binned Pass", seedData,
-                                 []( Graphics::RenderPassBuilder& pb, Config& data ) {
+        builder.addPass<Config>( "Vis Resolve Binned Pass", seedData, []( Graphics::RenderPassBuilder& pb, Config& data ) {
         data.inVisHandle = pb.read( data.inVisHandle, Graphics::RHI::ResourceState::ShaderResource );
         data.inGlobalBufferHandles.read( pb );
+        for ( auto& handle : data.inCSM )
+            handle = pb.read( handle, Graphics::RHI::ResourceState::ShaderResource );
+            
         for ( auto& handle : data.inParticleBufferHandles )
             handle = pb.read( handle, Graphics::RHI::ResourceState::ShaderResource );
         data.inPixelListHandle    = pb.read( data.inPixelListHandle, Graphics::RHI::ResourceState::ShaderResource );
         data.inBinOffsetHandle    = pb.read( data.inBinOffsetHandle, Graphics::RHI::ResourceState::ShaderResource );
         data.inBinCountHandle     = pb.read( data.inBinCountHandle, Graphics::RHI::ResourceState::ShaderResource );
         data.inDispatchArgsHandle = pb.read( data.inDispatchArgsHandle, Graphics::RHI::ResourceState::IndirectArgument );
-        data.outColorHandle       = pb.write( data.outColorHandle, Graphics::RHI::ResourceState::UnorderedAccess ); },
-                                 [this]( const Config& data, Graphics::RenderPassContext& ctx ) { this->execute( data, ctx ); } );
+        data.outColorHandle       = pb.write( data.outColorHandle, Graphics::RHI::ResourceState::UnorderedAccess ); }, [this]( const Config& data, Graphics::RenderPassContext& ctx ) { this->execute( data, ctx ); } );
     }
 
 private:

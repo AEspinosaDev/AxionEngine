@@ -616,14 +616,12 @@ constexpr D3D12_TEXTURE_ADDRESS_MODE get( AddressMode mode ) noexcept {
     }
 }
 
-constexpr D3D12_FILTER get( Filter min, Filter mag, Filter mip ) noexcept {
-    if ( min == Filter::Linear && mag == Filter::Linear && mip == Filter::Linear )
-        return D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-    if ( min == Filter::Nearest && mag == Filter::Nearest && mip == Filter::Nearest )
-        return D3D12_FILTER_MIN_MAG_MIP_POINT;
-
-    return D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+constexpr D3D12_FILTER get( Filter min, Filter mag, Filter mip, CompareOp compare ) noexcept {
+    constexpr auto type      = []( Filter f ) { return f == Filter::Nearest ? D3D12_FILTER_TYPE_POINT : D3D12_FILTER_TYPE_LINEAR; };
+    const auto     reduction = compare != CompareOp::Never ? D3D12_FILTER_REDUCTION_TYPE_COMPARISON : D3D12_FILTER_REDUCTION_TYPE_STANDARD;
+    return D3D12_ENCODE_BASIC_FILTER( type( min ), type( mag ), type( mip ), reduction );
 }
+
 
 constexpr D3D12_RAYTRACING_INSTANCE_FLAGS get( AccelInstanceFlags flags ) noexcept {
     D3D12_RAYTRACING_INSTANCE_FLAGS outFlags = D3D12_RAYTRACING_INSTANCE_FLAG_NONE;
@@ -645,7 +643,7 @@ constexpr D3D12_RAYTRACING_INSTANCE_FLAGS get( AccelInstanceFlags flags ) noexce
 constexpr D3D12_RAYTRACING_GEOMETRY_DESC get( const AccelGeometryDesc& geom ) noexcept {
     D3D12_RAYTRACING_GEOMETRY_DESC desc = {};
     // desc.Type                           = geom.primitiveType == AccelPrimitive::Triangles ? D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES : D3D12_RAYTRACING_GEOMETRY_TYPE_PROCEDURAL_PRIMITIVE_AABBS;
-    desc.Type                        =   D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES ;
+    desc.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
 
     // Optimization: Opaque geometries don't invoke any-hit shaders
     desc.Flags = geom.isOpaque ? D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE
@@ -668,8 +666,6 @@ constexpr D3D12_RAYTRACING_GEOMETRY_DESC get( const AccelGeometryDesc& geom ) no
     }
 
     return desc;
-
-    
 }
 
 static D3D12_RAYTRACING_INSTANCE_DESC get( const AccelInstanceDesc& inst ) {
@@ -679,8 +675,7 @@ static D3D12_RAYTRACING_INSTANCE_DESC get( const AccelInstanceDesc& inst ) {
 
     // 2. Copiar solo los primeros 12 floats (3 filas x 4 columnas)
     // desc.Transform es float[3][4] (48 bytes).
-    std::memcpy( desc.Transform, glm::value_ptr(inst.transform), sizeof( desc.Transform ) );
-    
+    std::memcpy( desc.Transform, glm::value_ptr( inst.transform ), sizeof( desc.Transform ) );
 
     desc.InstanceID                          = inst.instanceID;        // 24-bit user ID
     desc.InstanceMask                        = inst.instanceMask;      // 8-bit visibility mask

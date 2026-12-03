@@ -1,7 +1,8 @@
 #include "Defines.slang" // PUSH_CONSTANT / SPACE_* / DECLARE_* macros
 import MaterialCommon;
 import IMaterial;
-import VisObject;
+import MeshObject;   // MeshParticle
+import MeshShading;  // MS_GROUP_SIZE
 #include "Vis.slang" // Vertex, primitive and pixel shader shared with the instances
 
 // -----------------------------------------------------------
@@ -25,8 +26,8 @@ void msVisParticle<T : IMaterial>( uint                                         
                                    OutputVertices<VisVertex, MESHLET_MAX_VERTICES>       verts,
                                    OutputIndices<uint3, MESHLET_MAX_TRIANGLES>           tris,
                                    OutputPrimitives<VisPrimitive, MESHLET_MAX_TRIANGLES> prims ) {
-    ParticleSystemData system       = gParticleSystems[gPush.systemIndex];
-    MeshData           mesh         = getMeshData( system.meshID );
+    GPUParticleSystem system       = gParticleSystems[gPush.systemIndex];
+    GPUMesh           mesh         = getMeshData( system.meshID );
     const uint         meshletIndex = groupID.x;
     Meshlet            meshlet      = getMeshlet( mesh, meshletIndex );
 
@@ -48,7 +49,7 @@ void msVisParticle<T : IMaterial>( uint                                         
 
     // Vertices
     if ( groupThreadID < vertexCount )
-        verts[groupThreadID] = buildVisVertex<T>( VisParticle( gPush.systemIndex, particleIndex ), mesh, meshlet, groupThreadID );
+        verts[groupThreadID] = buildVisVertex<T>( MeshParticle( gPush.systemIndex, particleIndex ), mesh, meshlet, groupThreadID );
 
     // Triangles
     if ( groupThreadID < triangleCount )

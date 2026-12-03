@@ -30,6 +30,7 @@ enum GPUSceneUpdateFlags : u32
 struct GPUSceneShadowMapSettings {
     u32 maxCascades;
     u32 cascadedSMRes;
+    u32 cascadedSMSamplerID;
     u32 shadowAtlasRes;
 };
 
@@ -54,13 +55,15 @@ public:
 
     // -- Read-Write Accessors for the Renderer --
     // The Renderer consumes these vectors to fill the Volatile Allocators (LinearAllocators)
-    GPUFrame&                  frame() { return _frame; }
-    Vector<GPUInstance>&       instances() { return _instances; }
-    Vector<GPULight>&          lights() { return _lights; }
-    Vector<GPUEnvironment>&    environments() { return _environments; }
-    Vector<GPUParticleSystem>& particleSystems() { return _particleSystems; }
-    Vector<GPUShadow>&         shadows() { return _shadows; }
-    Vector<GPUShadowView>&     shadowViews() { return _shadowViews; }
+    GPUFrame&                        frame() { return _frame; }
+    STLW::Vector<GPUInstance>&       instances() { return _instances; }
+    STLW::Vector<GPULight>&          lights() { return _lights; }
+    STLW::Vector<GPUEnvironment>&    environments() { return _environments; }
+    STLW::Vector<GPUParticleSystem>& particleSystems() { return _particleSystems; }
+    STLW::Vector<GPUShadow>&         shadows() { return _shadows; }
+    STLW::Vector<GPUShadowView>&     shadowViews() { return _shadowViews; }
+
+    STLW::Vector<u32>& CSMsInstanceRedirection() { return _csmInstanceRedirection; }
 
     // Persistent cache access (Used to bind SRVs for geometry)
     STLW::Vector<GPUMesh>& meshes() { return _meshCache.cache; }
@@ -71,7 +74,7 @@ public:
     // Persistent cache access (Used to create and release the particle buffers)
     STLW::Vector<GPUParticleBuffer>& particleBuffers() { return _particleBufferCache.cache; }
     // Persistent cache access (Used to create and release the CSMs)
-    STLW::Vector<GPUCascadedSM>& csms() { return _csmCache.cache; }
+    STLW::Vector<GPUCascadedSM>& CSMs() { return _csmCache.cache; }
 
     // Command Queues consumption
     STLW::Queue<PendingMeshUpload>&           pendingMeshUploads() { return _pendingMeshUploads; }
@@ -95,7 +98,7 @@ public:
         }
     };
 
-    const Vector<SortKey>& getSortedKeys() const { return _sortedKeys; }
+    const STLW::Vector<SortKey>& getSortedKeys() const { return _sortedKeys; }
 
     // Query
     bool hasPendingUploads() const;
@@ -158,18 +161,25 @@ private:
         return ( ( (u64)psoBundleID & 0xFFFFFF ) << 40 ) | (u64)meshID;
     }
 
+    // -------------------------------------------------
     // -- Transient Data (Cleared every frame) --
-    GPUFrame                  _frame;
-    Vector<GPUInstance>       _instances;
-    Vector<GPULight>          _lights;
-    Vector<GPUEnvironment>    _environments;
-    Vector<GPUParticleSystem> _particleSystems;
-    Vector<GPUShadow>         _shadows;
-    Vector<GPUShadowView>     _shadowViews;
+    // -------------------------------------------------
+    GPUFrame                        _frame;
+    STLW::Vector<GPUInstance>       _instances;
+    STLW::Vector<GPULight>          _lights;
+    STLW::Vector<GPUEnvironment>    _environments;
+    STLW::Vector<GPUParticleSystem> _particleSystems;
+    STLW::Vector<GPUShadow>         _shadows;
+    STLW::Vector<GPUShadowView>     _shadowViews;
 
-    Vector<SortKey> _sortedKeys;
+    // Transient CSM data redirection
+    STLW::Vector<u32> _csmInstanceRedirection;
 
+    STLW::Vector<SortKey> _sortedKeys;
+
+    // -------------------------------------------------
     // -- Persistent Data Cache --
+    // -------------------------------------------------
     template <typename T>
     struct GPUCache {
         // The slot container. Indices here are stable until GC.
@@ -190,7 +200,9 @@ private:
     constexpr static u64                               MAX_STACK_TEXTURES = 6ull;
     STLW::Vector<SmallVector<u32, MAX_STACK_TEXTURES>> _materialToTextureMap;
 
+    // -------------------------------------------------
     // -- Deferred Queues --
+    // -------------------------------------------------
     STLW::Queue<PendingMeshUpload>           _pendingMeshUploads;
     STLW::Queue<PendingMeshFree>             _pendingMeshReleases;
     STLW::Queue<PendingMaterialUpload>       _pendingMtlUploads;
@@ -209,7 +221,9 @@ private:
     };
     STLW::Vector<PrevWorldMatrix> _prevWorldMatrices;
 
+    // -------------------------------------------------
     // -- State --
+    // -------------------------------------------------
     bool       _forceRaytrace     = false;
     float      _accumulatedTime   = 0.0f;
     u32        _currentFrameIndex = 0;

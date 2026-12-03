@@ -11,18 +11,20 @@ __exported import Bindless; // Textures & samplers access
 //
 //   Persistent buffers (geometry pages, materials), textures & samplers are pure bindless:
 //   accessed by index into the global shader-visible heaps (Bindless.slang). Heap IDs live in
-//   MeshData (geometry page) and FrameData (materials, defaults).
+//   GPUMesh (geometry page) and GPUFrame (materials, defaults).
 // ============================================================================
 
 // ============================================================================
 // SPACE 0: FRAME DATA (Updated Per-Frame)
 // ============================================================================
-public ConstantBuffer<FrameData>      gFrame               : register( b0, SPACE_FRAME );
-public StructuredBuffer<MeshData>     gMeshes              : register( t0, SPACE_FRAME );
-public StructuredBuffer<MaterialData> gMaterials           : register( t1, SPACE_FRAME );
-public StructuredBuffer<InstanceData> gInstances           : register( t2, SPACE_FRAME );
-public StructuredBuffer<LightData>    gLights              : register( t3, SPACE_FRAME );
-public StructuredBuffer<EnvData>      gEnvs                : register( t4, SPACE_FRAME );
-public StructuredBuffer<uint>         gInstanceRedirection : register( t5, SPACE_FRAME );
-public StructuredBuffer<TextureData>  gTextures            : register( t6, SPACE_FRAME );
-public StructuredBuffer<ParticleSystemData> gParticleSystems : register( t7, SPACE_FRAME );
+public ConstantBuffer<GPUFrame>             gFrame                      : register( b0, SPACE_FRAME );
+public StructuredBuffer<GPUMesh>            gMeshes                     : register( t0, SPACE_FRAME );
+public StructuredBuffer<GPUMaterial>        gMaterials                  : register( t1, SPACE_FRAME );
+public StructuredBuffer<GPUInstance>        gInstances                  : register( t2, SPACE_FRAME );
+public StructuredBuffer<GPULight>           gLights                     : register( t3, SPACE_FRAME );
+public StructuredBuffer<GPUEnvironment>     gEnvs                       : register( t4, SPACE_FRAME );
+public StructuredBuffer<uint>               gInstanceRedirection        : register( t5, SPACE_FRAME );
+public StructuredBuffer<GPUTexture>         gTextures                   : register( t6, SPACE_FRAME );
+public StructuredBuffer<GPUParticleSystem>  gParticleSystems            : register( t7, SPACE_FRAME );
+public StructuredBuffer<GPUShadow>          gShadows                    : register( t8, SPACE_FRAME );
+public StructuredBuffer<GPUShadowView>      gShadowViews                : register( t9, SPACE_FRAME );

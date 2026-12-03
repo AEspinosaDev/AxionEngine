@@ -25,15 +25,15 @@ void csCulling( uint3 dispatchThreadID: SV_DispatchThreadID ) {
         return;
 
     uint         instanceID = gInstanceRedirection[sortedIdx];
-    InstanceData instance   = getInstanceData( instanceID );
+    GPUInstance instance   = getInstanceData( instanceID );
     if ( instance.active == 0 )
         return;
 
     // Frustum vs world bounding sphere
-    MeshData mesh        = getMeshData( instance.meshID );
+    GPUMesh mesh        = getMeshData( instance.meshID );
     float3   worldCenter = mul( instance.modelMatrix, float4( mesh.bsphere.xyz, 1.0 ) ).xyz;
     float    worldRadius = mesh.bsphere.w * getMaxScale( instance.modelMatrix ) * CULLING_RADIUS_MARGIN;
-    if ( !isSphereInFrustum( worldCenter, worldRadius ) )
+    if ( !isSphereInFrustum( worldCenter, worldRadius, gFrame.frustrumPlanes ) )
         return;
 
     // Append to its command

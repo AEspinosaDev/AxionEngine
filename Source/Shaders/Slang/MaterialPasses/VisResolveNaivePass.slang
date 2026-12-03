@@ -1,8 +1,8 @@
 #include "Defines.slang" // PUSH_CONSTANT / SPACE_* / DECLARE_* macros
 import MaterialCommon;
 import IMaterial;
-import VisObject;
-#include "Vis.slang" // computeBarycentrics, loadVisSurface
+import MeshObject;  // MeshInstance, MeshParticle, isMeshParticle
+import MeshShading; // loadMeshSurface
 
 // -----------------------------------------------------------
 // PASS I/O (Space 1)
@@ -17,13 +17,13 @@ struct ResolvePushConstant {
 DECLARE_PUSH_CONSTANT( ResolvePushConstant, gPush );
 
 /// @brief Surface of a pixel of this dispatch bundle. False if the pixel belongs to another material bundle
-bool loadOwnVisSurface<O : IVisObject>( O object, uint triangleID, float2 ndc, out SurfaceData surface, out uint materialID ) {
+bool loadOwnVisSurface<O : IMeshObject>( O object, uint triangleID, float2 ndc, out SurfaceData surface, out uint materialID ) {
     surface    = {};
     materialID = object.getMaterialID();
     if ( getMaterialData( materialID ).psoBundleID != gPush.psoBundleID )
         return false;
 
-    loadVisSurface( object, triangleID, ndc, surface, materialID );
+    loadMeshSurface( object, triangleID, ndc, surface, materialID );
     return true;
 }
 
@@ -56,10 +56,10 @@ void csResolve<T : IMaterial>( uint3 dispatchThreadID: SV_DispatchThreadID ) {
     SurfaceData surface;
     uint        materialID;
     bool        ownPixel;
-    if ( isVisParticle( instanceID ) )
-        ownPixel = loadOwnVisSurface( VisParticle( instanceID ), triangleID, ndc, surface, materialID );
+    if ( isMeshParticle( instanceID ) )
+        ownPixel = loadOwnVisSurface( MeshParticle( instanceID ), triangleID, ndc, surface, materialID );
     else
-        ownPixel = loadOwnVisSurface( VisInstance( instanceID - 1u ), triangleID, ndc, surface, materialID );
+        ownPixel = loadOwnVisSurface( MeshInstance( instanceID - 1u ), triangleID, ndc, surface, materialID );
 
     if ( !ownPixel )
         return; // Pixel belongs to another material bundle

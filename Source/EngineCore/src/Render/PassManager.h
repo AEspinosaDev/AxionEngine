@@ -23,20 +23,6 @@ protected:
     Graphics::PipelineLayoutHandle _globalLayout;
 };
 
-// template <typename u32 numRes = 0>
-// struct RenderPassResources{
-//     Array<Graphics::RGResourceHandle, numRes> res;
-// }
-
-
-// class IMaterialPass : public IRenderPass
-// {
-// public:
-//     virtual ~IMaterialPass() = default;
-
-//     virtual void registerShaders( Graphics::IShaderRegistry& shaders )     = 0; //NO OP
-//     virtual void createPipelines( Graphics::IPipelineRegistry& pipelines ) = 0;
-// };
 
 class PassManager
 {

@@ -1,8 +1,9 @@
-// MODULE: owners of the visibility buffer pixels. import it.
-// The mesh shaders and the resolve place the vertices through them, so both see the same triangles by construction.
+// MODULE: owners of the drawn meshes (instances, particles). import it.
+// Every mesh shading pass and the resolve place the vertices through them, so all of them see the same triangles by construction.
+// Only depends on MaterialCommon: modules found in /Slang/Common alone (BinClassify) can import it too.
 import MaterialCommon;
 
-public interface IVisObject
+public interface IMeshObject
 {
     uint getMeshID();
     uint getMaterialID();
@@ -14,8 +15,8 @@ public interface IVisObject
     float3 placeNormal( float3 normal );
 };
 
-public struct VisInstance : IVisObject {
-    InstanceData instance;
+public struct MeshInstance : IMeshObject {
+    GPUInstance instance;
 
     public __init( uint instanceID ) {
         instance = getInstanceData( instanceID );
@@ -36,14 +37,14 @@ public struct VisInstance : IVisObject {
 };
 
 // There is no matrix per particle: the model matrix of the system moves all of them
-public struct VisParticle : IVisObject {
-    ParticleSystemData system;
-    ParticleData       particle;
+public struct MeshParticle : IMeshObject {
+    GPUParticleSystem system;
+    GPUParticle       particle;
 
     public __init( uint systemIndex, uint particleIndex ) {
         system = gParticleSystems[systemIndex];
 
-        StructuredBuffer<ParticleData> particles = getStructuredBuffer<ParticleData>( system.bufferSRVHeapID );
+        StructuredBuffer<GPUParticle> particles = getStructuredBuffer<GPUParticle>( system.bufferSRVHeapID );
         particle                                 = particles[particleIndex];
     }
 
@@ -51,7 +52,7 @@ public struct VisParticle : IVisObject {
     public __init( uint packed ) {
         uint systemIndex, particleIndex;
         unpackVisibilityParticle( packed, systemIndex, particleIndex );
-        this = VisParticle( systemIndex, particleIndex );
+        this = MeshParticle( systemIndex, particleIndex );
     }
 
     public uint getMeshID() { return system.meshID; }
@@ -75,6 +76,7 @@ public struct VisParticle : IVisObject {
     }
 };
 
-public bool isVisParticle( uint instanceID ) {
+/// @brief True if the instance word of the visibility buffer belongs to a particle
+public bool isMeshParticle( uint instanceID ) {
     return ( instanceID & VIS_PARTICLE_FLAG ) != 0;
 }

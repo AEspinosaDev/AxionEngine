@@ -24,7 +24,7 @@ float3 getOrbitPosition( float4 orbit ) {
 }
 
 // Extent: x = inner radius, y = thickness, z = outer radius
-void seedOrbital( ParticleSystemData system, inout uint rng, inout ParticleData particle ) {
+void seedOrbital( GPUParticleSystem system, inout uint rng, inout GPUParticle particle ) {
     const float3 extent      = system.getExtent();
     const float  innerRadius = max( extent.x, 0.0001 );
 
@@ -37,7 +37,7 @@ void seedOrbital( ParticleSystemData system, inout uint rng, inout ParticleData 
     particle.position      = getOrbitPosition( particle.behaviorState );
 }
 
-void updateOrbital( ParticleSystemData system, inout ParticleData particle ) {
+void updateOrbital( GPUParticleSystem system, inout GPUParticle particle ) {
     const float angle        = particle.behaviorState.x + particle.behaviorState.w * system.speed * gPush.deltaTime;
     particle.behaviorState.x = frac( angle / TWO_PI ) * TWO_PI; // Wrapped: an always growing float loses precision
     particle.position        = getOrbitPosition( particle.behaviorState );
@@ -57,11 +57,11 @@ float4 randomOrientation( inout uint rng ) {
     return float4( r0 * sin( a ), r0 * cos( a ), r1 * sin( b ), r1 * cos( b ) );
 }
 
-ParticleData seedParticle( ParticleSystemData system, uint particleIndex ) {
+GPUParticle seedParticle( GPUParticleSystem system, uint particleIndex ) {
     uint rng = ( particleIndex * 1664525u + 1013904223u ) ^ system.seed;
     nextRandom( rng );
 
-    ParticleData particle;
+    GPUParticle particle;
     particle.position      = float3( 0.0 );
     particle.scale         = pow( system.sizeVariation, randomFloat( rng ) * 2.0 - 1.0 ); // Log-uniform: as many below the size of the system as above it
     particle.orientation   = randomOrientation( rng );
@@ -78,7 +78,7 @@ ParticleData seedParticle( ParticleSystemData system, uint particleIndex ) {
     return particle;
 }
 
-void updateParticle( ParticleSystemData system, inout ParticleData particle ) {
+void updateParticle( GPUParticleSystem system, inout GPUParticle particle ) {
     switch ( system.behavior )
     {
         case PARTICLE_BEHAVIOR_ORBITALS:
@@ -92,28 +92,28 @@ void updateParticle( ParticleSystemData system, inout ParticleData particle ) {
 // -----------------------------------------------------------
 // CULLING
 // -----------------------------------------------------------
-bool isParticleVisible( ParticleSystemData system, ParticleData particle ) {
-    MeshData mesh = getMeshData( system.meshID );
+bool isParticleVisible( GPUParticleSystem system, GPUParticle particle ) {
+    GPUMesh mesh = getMeshData( system.meshID );
 
     // Sphere around the particle that holds the mesh with any orientation: no need of a matrix per particle
     const float radius = ( length( mesh.bsphere.xyz ) + mesh.bsphere.w ) * system.getSize() * particle.scale;
     float3      center = mul( system.modelMatrix, float4( particle.position, 1.0 ) ).xyz;
-    return isSphereInFrustum( center, radius * getMaxScale( system.modelMatrix ) );
+    return isSphereInFrustum( center, radius * getMaxScale( system.modelMatrix ), gFrame.frustrumPlanes );
 }
 
 // -----------------------------------------------------------
 [shader( "compute" )]
 [numthreads( PARTICLE_GROUP_SIZE, 1, 1 )]
 void csUpdateParticleSystem( uint3 dispatchThreadID: SV_DispatchThreadID ) {
-    ParticleSystemData system        = gParticleSystems[gPush.systemIndex];
+    GPUParticleSystem system        = gParticleSystems[gPush.systemIndex];
     uint               particleIndex = dispatchThreadID.x;
     if ( particleIndex >= system.count )
         return;
 
-    RWStructuredBuffer<ParticleData> particles = getRWStructuredBuffer<ParticleData>( system.bufferUAVHeapID );
+    RWStructuredBuffer<GPUParticle> particles = getRWStructuredBuffer<GPUParticle>( system.bufferUAVHeapID );
 
     // Simulation
-    ParticleData particle;
+    GPUParticle particle;
     if ( system.reset != 0 )
     {
         particle                 = seedParticle( system, particleIndex );

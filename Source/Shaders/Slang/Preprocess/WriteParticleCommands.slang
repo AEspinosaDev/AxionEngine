@@ -24,7 +24,7 @@ void csWriteParticleCommands( uint3 dispatchThreadID: SV_DispatchThreadID ) {
     if ( systemIndex >= gPush.systemCount )
         return;
 
-    MeshData mesh = getMeshData( gParticleSystems[systemIndex].meshID );
+    GPUMesh mesh = getMeshData( gParticleSystems[systemIndex].meshID );
 
     // A mesh not placed in a geometry page yet dispatches nothing: its heap IDs are invalid
     const uint  meshletCount = mesh.geometryPageID != INVALID_GEOMETRY_PAGE ? mesh.meshletCount : 0;

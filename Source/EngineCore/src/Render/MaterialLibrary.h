@@ -47,6 +47,12 @@ enum class StateOverrideFlags : u32
 };
 AXION_ENUM_CLASS_FLAG_OPERATORS( StateOverrideFlags );
 
+struct PassDepthRasterState {
+    bool  depthClip            = true;
+    float slopeScaledDepthBias = 0.0f;
+    float depthBiasClamp       = 0.0f;
+};
+
 /**
  * Description of a Material Pass.
  * Defines the render target formats, depth format, and pipeline layout to be used for a specific pass type.
@@ -67,6 +73,7 @@ struct MaterialPassProfile {
 
     Graphics::RenderState defaultState;                           // Can be overridden by each material instance, but defines the default render state for this pass type.
     StateOverrideFlags    overrideMask = StateOverrideFlags::All; // Defaults to all, meaning that all render state properties can be overridden by the material instance.
+    PassDepthRasterState  depthState; //Opaque to state, not overridable
 
     /// Compute passes (or passes that override nothing) produce the same PSO for any RenderState
     bool isStateIndependent() const {
@@ -98,15 +105,14 @@ public:
 
     virtual u32 updateArchetypeState( u32 archetypeID, const Graphics::RenderState& state ) = 0;
 
-    virtual const MaterialPassProfile& getPassProfile( u32 passSlot ) const                    = 0;
+    virtual const MaterialPassProfile& getPassProfile( u32 passSlot ) const                     = 0;
     virtual Graphics::PipelineHandle   getPipelineHandle( u32 psoBundleID, u32 passSlot ) const = 0;
-    virtual Graphics::RenderState      getBundleRenderState( u32 psoBundleID ) const          = 0; ///< Material render state the bundle was built with
+    virtual Graphics::RenderState      getBundleRenderState( u32 psoBundleID ) const            = 0; ///< Material render state the bundle was built with
 
     virtual u32  getArchetypeID( StringView name ) const = 0;
     virtual u64  getArchetypesCount() const              = 0;
     virtual u64  getPipelineBundleCount() const          = 0;
     virtual bool isInitialized() const                   = 0;
-
 };
 
 using MaterialLibraryDesc = IMaterialLibrary::Description;
@@ -158,7 +164,6 @@ public:
      */
     void updatePipelines( Graphics::IPipelineRegistry& pipelines );
 
-    
     const MaterialPassProfile& getPassProfile( u32 passSlot ) const override;
 
     /**

@@ -661,7 +661,7 @@ DX12Sampler::DX12Sampler( const SamplerDesc& desc, DX12Device::Context& ctx )
     _samplerHandle = ctx.cpuHeapSamplers.allocateCPU();
 
     D3D12_SAMPLER_DESC dxDesc = {};
-    dxDesc.Filter             = DX12Translator::get( desc.minFilter, desc.magFilter, desc.mipFilter );
+    dxDesc.Filter             = DX12Translator::get( desc.minFilter, desc.magFilter, desc.mipFilter, desc.compareOp );
     dxDesc.AddressU           = DX12Translator::get( desc.addressU );
     dxDesc.AddressV           = DX12Translator::get( desc.addressV );
     dxDesc.AddressW           = DX12Translator::get( desc.addressW );

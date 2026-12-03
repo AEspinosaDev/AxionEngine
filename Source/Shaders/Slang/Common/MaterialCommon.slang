@@ -18,15 +18,15 @@ public uint getRedirectedInstanceID( uint baseInstanceID, uint hwInstanceID ) {
     return gInstanceRedirection[baseInstanceID + hwInstanceID];
 }
 
-public InstanceData getInstanceData( uint instanceID ) {
+public GPUInstance getInstanceData( uint instanceID ) {
     return gInstances[instanceID];
 }
 
-public MeshData getMeshData( uint meshID ) {
+public GPUMesh getMeshData( uint meshID ) {
     return gMeshes[meshID];
 }
 
-public MaterialData getMaterialData( uint materialID ) {
+public GPUMaterial getMaterialData( uint materialID ) {
     return gMaterials[materialID];
 }
 
@@ -41,7 +41,8 @@ public SamplerState getDefaultSampler() {
     return getSampler( gFrame.linearSamplerID );
 }
 
-// Material payloads (MaterialData.bufferOffset). Single global buffer, bindless
+
+// Material payloads (GPUMaterial.bufferOffset). Single global buffer, bindless
 public ByteAddressBuffer getMaterialBuffer() {
     return getByteAddressBuffer( gFrame.materialBufferID );
 }
@@ -54,7 +55,7 @@ public struct CanonVertex {
     public uint heapID; // Vertex buffer of the mesh geometry page
     public uint address;
 
-    public static CanonVertex fromIndex( uint vertexID, MeshData mesh ) {
+    public static CanonVertex fromIndex( uint vertexID, GPUMesh mesh ) {
         CanonVertex v;
         v.heapID  = mesh.vertexHeapID;
         v.address = mesh.vertexOffset + ( vertexID * CANON_VERTEX_STRIDE );
@@ -98,17 +99,17 @@ public struct Meshlet {
     public uint   packedCone; // s8 x3 axis | s8 cutoff
 };
 
-public Meshlet getMeshlet( MeshData mesh, uint meshletIndex ) {
+public Meshlet getMeshlet( GPUMesh mesh, uint meshletIndex ) {
     return getByteAddressBuffer( mesh.meshletHeapID ).Load<Meshlet>( mesh.meshletOffset + meshletIndex * MESHLET_STRIDE );
 }
 
 // Mesh local vertex index (feeds CanonVertex.fromIndex)
-public uint getMeshletVertexIndex( MeshData mesh, Meshlet meshlet, uint localVertex ) {
+public uint getMeshletVertexIndex( GPUMesh mesh, Meshlet meshlet, uint localVertex ) {
     return getByteAddressBuffer( mesh.meshletVertexHeapID ).Load( mesh.meshletVertexOffset + ( meshlet.vertexOffset + localVertex ) * 4 ); // u32 indices
 }
 
 // Meshlet local triangle. u8 x3 packed, not 4 B aligned: may straddle two words
-public uint3 getMeshletTriangle( MeshData mesh, Meshlet meshlet, uint localTriangle ) {
+public uint3 getMeshletTriangle( GPUMesh mesh, Meshlet meshlet, uint localTriangle ) {
     ByteAddressBuffer primitives  = getByteAddressBuffer( mesh.meshletPrimitiveHeapID );
     uint              byteAddress = mesh.meshletPrimitiveOffset + meshlet.triangleOffset + localTriangle * 3;
     uint              wordAddress = byteAddress & ~3u;
@@ -156,11 +157,11 @@ public float getMaxScale( float4x4 modelMatrix ) {
 }
 
 // World space sphere vs camera frustum
-public bool isSphereInFrustum( float3 center, float radius ) {
+public bool isSphereInFrustum( float3 center, float radius, float4 frustrumPlanes[6] ) {
     [unroll]
     for ( uint i = 0; i < 6; ++i )
     {
-        if ( dot( float4( center, 1.0 ), gFrame.frustrumPlanes[i] ) < -radius )
+        if ( dot( float4( center, 1.0 ), frustrumPlanes[i] ) < -radius )
             return false;
     }
     return true;
@@ -173,21 +174,22 @@ public float4 unpackMeshletCone( uint packedCone ) {
 }
 
 // Every triangle of the cluster faces away from the camera (perspective formula, meshoptimizer docs)
-public bool isConeBackfacing( float3 apex, float3 axis, float cutoff, float3 cameraPos ) {
-    return dot( normalize( apex - cameraPos ), axis ) >= cutoff;
+public bool isConeBackfacing( float3 apex, float3 axis, float cutoff, float4 viewData ) {
+    return dot( normalize( viewData.w == 1.0f ? apex - viewData.xyz : viewData.xyz ), axis ) >= cutoff;
 }
 
 // -----------------------------------------------------------
 // LIGHT EVALUATION
 // -----------------------------------------------------------
 
-public float3 evalLight( LightData light, float3 worldPos, out float3 outL ) {
+public float3 evalLight( GPULight light, float3 worldPos, out float3 outL ) {
     float attenuation = 1.0;
 
     if ( light.type == LIGHT_TYPE_DIR )
     {
         outL        = -normalize( light.direction );
         attenuation = 1.0;
+
     } else // Point & Spot
     {
         float3 lightVec = light.position - worldPos;
@@ -217,18 +219,82 @@ public float3 evalLight( LightData light, float3 worldPos, out float3 outL ) {
         attenuation *= spotIntensity;
     }
 
-    // float shadow = 1.0;
-    // if (light.castShadows) shadow = SampleShadow(light, worldPos);
-    // attenuation *= shadow;
 
     return light.color * light.intensity * attenuation;
+}
+
+public float evalVisibilityMap( GPULight light, float3 worldPos, float3 viewPos ){
+
+    if ( light.type == LIGHT_TYPE_DIR )
+    {
+        //Evaluate CSM
+        if(light.castShadows){
+
+            const GPUShadow shadowData = gShadows[light.shadowDataID];
+            const float depthValue = abs(viewPos.z);
+    
+            int layer = 0;
+            [unroll]
+            //This  should be lower than AXION_MAX_CASCADES, its controled on CPU side, but keep an eye on
+            for (int i = 0; i < shadowData.viewCount; ++i)
+            {
+                if (depthValue < shadowData.splitsFar[i])
+                {
+                    layer = i;
+                    break;
+                }
+            }
+
+            const GPUShadowView shadowView = gShadowViews[shadowData.firstView + layer];
+    
+            const float4 lightSpacePos = shadowView.viewProj * float4(worldPos, 1.0);
+
+            const float2 uv = (lightSpacePos.xy / lightSpacePos.w) * 0.5f + 0.f; 
+            const float fragDepth = lightSpacePos.z / lightSpacePos.w; 
+
+            const float3 location = float3(uv, float(layer));
+            const float sampledDepth = getTexture2DArray( shadowData.mapSRVHeapID ).SampleLevel( getComparisonSampler(shadowData.samplerID), location, 0 );
+
+            // No PCF filter for now tho maybe a 2x2 kernel here + the already linear filter is good ?
+            if (fragDepth  > 1.0)
+            {
+                return 0.0;
+            }
+            
+            // vec3 normal = normalize(fs_in.Normal);
+            // float bias = max(0.05 * (1.0 - dot(normal, lightDir)), 0.005);
+            // if (layer == cascadeCount)
+            // {
+            //     bias *= 1 / (farPlane * 0.5f);
+            // }
+            // else
+            // {
+            //     bias *= 1 / (cascadePlaneDistances[layer] * 0.5f);
+            // }
+            
+            return fragDepth - bias > sampledDepth ? 1.0 : 0.0; 
+
+
+
+
+
+        }
+
+    } else // Point & Spot
+    {
+    }
+
+}
+
+//TODO
+public float evalVisibilityRT( GPULight light, float3 worldPos ){
 }
 
 // -----------------------------------------------------------
 // ENVIROMENT EVALUATION
 // -----------------------------------------------------------
 
-float calculateVolumeWeight( float3 worldPos, EnvData env ) {
+float calculateVolumeWeight( float3 worldPos, GPUEnvironment env ) {
     if ( env.procSettings.w < 0.5 )
         return 1.0;
 
@@ -236,7 +302,7 @@ float calculateVolumeWeight( float3 worldPos, EnvData env ) {
     return 0.0;
 }
 
-public float3 evalEnviroment( EnvData env, float3 N ) {
+public float3 evalEnviroment( GPUEnvironment env, float3 N ) {
     float3 envIrradiance = float3( 0.0 );
 
     float  hemiFactor   = 0.5 * N.y + 0.5;

@@ -14,6 +14,10 @@ public TextureCube getTextureCube( uint idx ) {
     TextureCube.Handle h = TextureCube.Handle( uint2( idx, 0 ) );
     return *nonuniform( h );
 }
+public Texture2DArray<float> getTexture2DArray( uint idx ) {
+    Texture2DArray<float>.Handle h = Texture2DArray<float>.Handle( uint2( idx, 0 ) );
+    return *nonuniform( h );
+}
 public ByteAddressBuffer getByteAddressBuffer( uint idx ) {
     ByteAddressBuffer.Handle h = ByteAddressBuffer.Handle( uint2( idx, 0 ) );
     return *nonuniform( h );
@@ -22,6 +26,12 @@ public SamplerState getSampler( uint idx ) {
     SamplerState.Handle h = SamplerState.Handle( uint2( idx, 0 ) );
     return *nonuniform( h );
 }
+
+public SamplerComparisonState getComparisonSampler( uint idx ) {
+    SamplerComparisonState.Handle h = SamplerComparisonState.Handle( uint2( idx, 0 ) );
+    return *nonuniform( h );
+}
+
 public StructuredBuffer<T> getStructuredBuffer<T>( uint idx ) {
     StructuredBuffer<T>.Handle h = StructuredBuffer<T>.Handle( uint2( idx, 0 ) );
     return *nonuniform( h );

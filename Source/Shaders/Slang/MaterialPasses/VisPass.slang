@@ -2,7 +2,8 @@
 #include "Defines.slang" // PUSH_CONSTANT / SPACE_* / DECLARE_* macros
 import MaterialCommon;
 import IMaterial;
-import VisObject;
+import MeshObject;   // MeshInstance
+import MeshShading;  // MS_GROUP_SIZE, isMeshletVisible
 #include "Vis.slang" // Vertex, primitive and pixel shader shared with the particles
 
 static const uint AS_GROUP_SIZE = 32; // Meshlets tested per amplification group, one wave (must match Config::VIS_AMPLIFICATION_GROUP_SIZE)
@@ -26,21 +27,6 @@ struct VisPushConstant {
 };
 DECLARE_PUSH_CONSTANT( VisPushConstant, gPush );
 
-bool isMeshletVisible( Meshlet meshlet, InstanceData instance ) {
-    float3 center = mul( instance.modelMatrix, float4( meshlet.center, 1.0 ) ).xyz;
-    if ( !isSphereInFrustum( center, meshlet.radius * getMaxScale( instance.modelMatrix ) ) )
-        return false;
-
-    if ( gPush.meshletConeCulling != 0 )
-    {
-        float4 cone = unpackMeshletCone( meshlet.packedCone );
-        float3 apex = mul( instance.modelMatrix, float4( meshlet.coneApex, 1.0 ) ).xyz;
-        float3 axis = normalize( mul( (float3x3)instance.modelMatrix, cone.xyz ) ); // Uniform scale assumed (as the resolve normals)
-        if ( isConeBackfacing( apex, axis, cone.w, gFrame.getCameraPos() ) )
-            return false;
-    }
-    return true;
-}
 
 // -----------------------------------------------------------
 // SHADER WITH SPECIALIZATION PER MATERIAL ! (generic only to share the pass specialization)
@@ -48,11 +34,11 @@ bool isMeshletVisible( Meshlet meshlet, InstanceData instance ) {
 [numthreads( AS_GROUP_SIZE, 1, 1 )]
 void asVis<T : IMaterial>( uint groupThreadID: SV_GroupThreadID, uint3 groupID: SV_GroupID ) {
     uint         instanceID   = gDrawInstances[gPush.baseInstanceID + groupID.y];
-    InstanceData instance     = getInstanceData( instanceID );
-    MeshData     mesh         = getMeshData( instance.meshID );
+    GPUInstance instance     = getInstanceData( instanceID );
+    GPUMesh     mesh         = getMeshData( instance.meshID );
     uint         meshletIndex = groupID.x * AS_GROUP_SIZE + groupThreadID;
 
-    bool visible = meshletIndex < mesh.meshletCount && isMeshletVisible( getMeshlet( mesh, meshletIndex ), instance );
+    bool visible = meshletIndex < mesh.meshletCount && isMeshletVisible( getMeshlet( mesh, meshletIndex ), instance, gFrame.frustrumPlanes, gPush.meshletConeCulling != 0, float4(gFrame.getCameraPos(), 1.0f) );
 
     // Compact the visible meshlets (the group is a single wave)
     uint slot = WavePrefixCountBits( visible );
@@ -77,8 +63,8 @@ void msVis<T : IMaterial>( uint                                                 
                            OutputPrimitives<VisPrimitive, MESHLET_MAX_TRIANGLES> prims ) {
     uint        meshletIndex = payload.meshletIndices[groupID.x];
     uint        instanceID   = payload.instanceID;
-    VisInstance object       = VisInstance( instanceID );
-    MeshData    mesh         = getMeshData( object.getMeshID() );
+    MeshInstance object      = MeshInstance( instanceID );
+    GPUMesh    mesh         = getMeshData( object.getMeshID() );
     Meshlet     meshlet      = getMeshlet( mesh, meshletIndex );
 
     SetMeshOutputCounts( meshlet.vertexCount, meshlet.triangleCount );
