@@ -21,7 +21,7 @@ void csBinScatter( uint3 dispatchThreadID: SV_DispatchThreadID, uint groupIndex:
 
     // 1. Rank of the pixel inside its bin, in this tile
     const uint2 pixelCoord = dispatchThreadID.xy;
-    const uint  bin        = all( pixelCoord < (uint2)gFrame.getResolution() ) ? gBinImage.Load( int3( pixelCoord, 0 ) ) : BIN_NONE;
+    const uint  bin        = all( pixelCoord < (uint2)gFrame.camera.getResolution() ) ? gBinImage.Load( int3( pixelCoord, 0 ) ) : BIN_NONE;
 
     uint rank = 0;
     if ( bin != BIN_NONE )

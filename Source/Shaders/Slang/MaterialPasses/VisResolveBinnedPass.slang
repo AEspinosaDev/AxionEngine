@@ -31,7 +31,7 @@ void csResolve<T : IMaterial>( uint3 dispatchThreadID: SV_DispatchThreadID ) {
         return;
 
     const uint2  pixelCoord = unpackBinPixel( gPixelList[gBinOffset[gPush.binID] + slot] );
-    const float2 resolution = gFrame.getResolution();
+    const float2 resolution = gFrame.camera.getResolution();
 
     uint2 visData    = gVisBuffer.Load( int3( pixelCoord, 0 ) );
     uint  triangleID = visData.x; // ( meshlet << VIS_TRIANGLE_BITS ) | meshlet local triangle

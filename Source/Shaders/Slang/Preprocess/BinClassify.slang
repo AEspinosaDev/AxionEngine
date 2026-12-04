@@ -38,7 +38,7 @@ void csBinClassify( uint3 dispatchThreadID: SV_DispatchThreadID, uint groupIndex
     // 2. Bin of the pixel. Out of screen and background pixels have none
     const uint2 pixelCoord = dispatchThreadID.xy;
     uint        bin        = BIN_NONE;
-    if ( all( pixelCoord < (uint2)gFrame.getResolution() ) )
+    if ( all( pixelCoord < (uint2)gFrame.camera.getResolution() ) )
     {
         const uint instanceID = gVisBuffer.Load( int3( pixelCoord, 0 ) ).y; // Instance offset by 1 (0 = background), or particle
         if ( instanceID == 0 )

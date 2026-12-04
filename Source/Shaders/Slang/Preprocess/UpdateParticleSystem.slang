@@ -98,7 +98,7 @@ bool isParticleVisible( GPUParticleSystem system, GPUParticle particle ) {
     // Sphere around the particle that holds the mesh with any orientation: no need of a matrix per particle
     const float radius = ( length( mesh.bsphere.xyz ) + mesh.bsphere.w ) * system.getSize() * particle.scale;
     float3      center = mul( system.modelMatrix, float4( particle.position, 1.0 ) ).xyz;
-    return isSphereInFrustum( center, radius * getMaxScale( system.modelMatrix ), gFrame.frustrumPlanes );
+    return isSphereInFrustum( center, radius * getMaxScale( system.modelMatrix ), gFrame.camera.frustrumPlanes );
 }
 
 // -----------------------------------------------------------

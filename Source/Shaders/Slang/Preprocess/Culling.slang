@@ -33,7 +33,7 @@ void csCulling( uint3 dispatchThreadID: SV_DispatchThreadID ) {
     GPUMesh mesh        = getMeshData( instance.meshID );
     float3   worldCenter = mul( instance.modelMatrix, float4( mesh.bsphere.xyz, 1.0 ) ).xyz;
     float    worldRadius = mesh.bsphere.w * getMaxScale( instance.modelMatrix ) * CULLING_RADIUS_MARGIN;
-    if ( !isSphereInFrustum( worldCenter, worldRadius, gFrame.frustrumPlanes ) )
+    if ( !isSphereInFrustum( worldCenter, worldRadius, gFrame.camera.frustrumPlanes ) )
         return;
 
     // Append to its command

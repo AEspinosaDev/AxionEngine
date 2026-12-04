@@ -60,7 +60,7 @@ public struct PhongMaterial : IMaterial {
 
         float3 color = float3( 0.0 );
 
-        uint lightCount = gFrame.getLightCount();
+        uint lightCount = gFrame.scene.getLightCount();
         for ( uint i = 0; i < lightCount; ++i )
         {
             GPULight light = gLights[i];
@@ -76,11 +76,11 @@ public struct PhongMaterial : IMaterial {
             float3 H        = normalize( L + V );
             float  specular = specularNorm * pow( saturate( dot( N, H ) ), payload.shininess );
 
-            color += ( diffuse * INV_PI + payload.specular * specular ) * radiance * NdotL;
+            color += ( diffuse * INV_PI + payload.specular * specular ) * radiance * NdotL * evalVisibility(light, surface.worldPos, surface.viewPos, surface.shNormal );
         }
 
         // Ambient
-        uint envCount = gFrame.getEnvCount();
+        uint envCount = gFrame.scene.getEnvCount();
         for ( uint i = 0; i < envCount; ++i )
             color += diffuse * evalEnviroment( gEnvs[i], N );
 

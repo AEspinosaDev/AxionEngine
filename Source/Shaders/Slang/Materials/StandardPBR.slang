@@ -77,7 +77,7 @@ public struct StandardPBRMaterial : IMaterial {
         }
 
         // Initialize BSDF
-        float3           viewDir = gFrame.getCameraPos() - surface.worldPos;
+        float3           viewDir = gFrame.camera.getPosition() - surface.worldPos;
         CookTorranceBRDF brdf    = CookTorranceBRDF.create( albedo, roughness, metallic );
 
         // Light Loop
@@ -85,7 +85,7 @@ public struct StandardPBRMaterial : IMaterial {
 
         float3 N = normalize( surface.shNormal );
 
-        uint lightCount = gFrame.getLightCount();
+        uint lightCount = gFrame.scene.getLightCount();
         for ( uint i = 0; i < lightCount; ++i )
         {
             GPULight light = gLights[i];
@@ -107,7 +107,7 @@ public struct StandardPBRMaterial : IMaterial {
         // Ambient / Emissive
         float3 ambient = float3( 0.0 );
 
-        uint envCount = gFrame.getEnvCount();
+        uint envCount = gFrame.scene.getEnvCount();
         for ( uint i = 0; i < envCount; ++i )
         {
             GPUEnvironment env           = gEnvs[i];

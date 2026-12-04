@@ -33,10 +33,12 @@ using float4x4 = Math::Mat4;
 #define SHADER_PUBLIC public // Visible to the modules that import Scene
 #define SHADER_INIT( value )
 
-
 #endif
 
-//Max global suported cascade slices
+// Render Flags (GPUFrame::renderFlags). Shaders read them through the GPUFrame extension in Scene.slang: macros don't leave that module
+#define RENDER_FLAG_TAA_ENABLED ( 1u << 0 )
+
+// Max global suported cascade slices
 #define AXION_MAX_CASCADES 8u
 
 // -----------------------------------------------------------------------------
@@ -44,25 +46,39 @@ using float4x4 = Math::Mat4;
 // -----------------------------------------------------------------------------
 // Cleared and rebuilt every GPUScene update. Linear GPU access (StructuredBuffers, gFrame is a ConstantBuffer).
 
-/// @brief Global per-frame constants (gFrame, ConstantBuffer: 16 byte aligned)
-SHADER_PUBLIC struct GPUFrame {
+SHADER_PUBLIC struct GPUCamera {
     SHADER_PUBLIC float4x4 viewProj;
     SHADER_PUBLIC float4x4 jitteredViewProj;
     SHADER_PUBLIC float4x4 prevViewProj;
     SHADER_PUBLIC float4x4 invProj;
     SHADER_PUBLIC float4x4 view;
-    SHADER_PUBLIC float4   camPos_Time;  ///< xyz = camera position | w = time
-    SHADER_PUBLIC float4   res_Clip;     ///< xy = resolution | zw = clipping planes (near, far)
-    SHADER_PUBLIC float4   sceneParams;  ///< x = light count | y = instance count | z = environment count | w = unused
-    SHADER_PUBLIC float4   sceneAABBMin; ///< xyz = AABB min | w = unused
-    SHADER_PUBLIC float4   sceneAABBMax; ///< xyz = AABB max | w = unused
+    SHADER_PUBLIC float4   camPos_Time; ///< xyz = camera position | w = time
+    SHADER_PUBLIC float4   res_Clip;    ///< xy = resolution | zw = clipping planes (near, far)
     SHADER_PUBLIC float4   frustrumPlanes[6];
+};
+
+SHADER_PUBLIC struct GPUSceneInfo {
+    SHADER_PUBLIC float4 params;  ///< x = light count | y = instance count | z = environment count | w = unused
+    SHADER_PUBLIC float4 aabbMin; ///< xyz = AABB min | w = unused
+    SHADER_PUBLIC float4 aabbMax; ///< xyz = AABB max | w = unused
+};
+
+/// @brief Global per-frame constants (gFrame, ConstantBuffer: 16 byte aligned)
+SHADER_PUBLIC struct GPUFrame {
+    SHADER_PUBLIC GPUCamera    camera; ///< Without SHADER_PUBLIC the modules that import Scene can't reach it
+    SHADER_PUBLIC GPUSceneInfo scene;
+
+    // Render Info
+    SHADER_PUBLIC uint frameNum     SHADER_INIT( 0 );    ///< Animates the stochastic filters
+    SHADER_PUBLIC float time        SHADER_INIT( 0.0f ); ///< Seconds since the start
+    SHADER_PUBLIC float delta       SHADER_INIT( 0.0f ); ///< Seconds since the previous frame
+    SHADER_PUBLIC uint renderFlags  SHADER_INIT( 0 );    ///< RENDER_FLAG_* (filled by the renderer)
 
     // Bindless defaults (filled by the renderer, not by GPUScene)
     SHADER_PUBLIC uint fallbackTex2DID  SHADER_INIT( AXION_INVALID_U32 ); ///< Used while a material texture is not uploaded yet
     SHADER_PUBLIC uint linearSamplerID  SHADER_INIT( AXION_INVALID_U32 );
     SHADER_PUBLIC uint materialBufferID SHADER_INIT( AXION_INVALID_U32 ); ///< Global material payloads (ByteAddressBuffer)
-    SHADER_PUBLIC uint shadowSamplerID  SHADER_INIT( AXION_INVALID_U32 );            
+    SHADER_PUBLIC uint shadowSamplerID  SHADER_INIT( AXION_INVALID_U32 );
 };
 
 /// @brief Per-object data (gInstances)
@@ -124,10 +140,10 @@ SHADER_PUBLIC struct GPULight {
     SHADER_PUBLIC float4 col_Radius;    ///< xyz = color | w = radius
     SHADER_PUBLIC float4 dir_Type;      ///< xyz = direction / normal | w = type (LIGHT_TYPE_*)
 
-    SHADER_PUBLIC float spotInnerCos;
-    SHADER_PUBLIC float spotOuterCos;
-    SHADER_PUBLIC uint  shadowID    SHADER_INIT( AXION_INVALID_U32 ); 
-    SHADER_PUBLIC uint  active;
+    SHADER_PUBLIC float         spotInnerCos;
+    SHADER_PUBLIC float         spotOuterCos;
+    SHADER_PUBLIC uint shadowID SHADER_INIT( AXION_INVALID_U32 );
+    SHADER_PUBLIC uint          active;
 };
 
 /// @brief Shadow of a light (gShadows)
@@ -137,8 +153,8 @@ SHADER_PUBLIC struct GPUShadow {
     SHADER_PUBLIC uint firstView;     ///< Into gShadowViews
     SHADER_PUBLIC uint viewCount;     ///< Slices
 
-    SHADER_PUBLIC float splitsFar[AXION_MAX_CASCADES];       ///< View-space far of each cascade (cascade selection in the resolve)
-    SHADER_PUBLIC float4 srcDir_Position; ///< Source light direction/position depending on type
+    SHADER_PUBLIC float  splitsFar[AXION_MAX_CASCADES]; ///< View-space far of each cascade (cascade selection in the resolve)
+    SHADER_PUBLIC float4 srcDir_Position;               ///< Source light direction/position depending on type
 
     SHADER_PUBLIC uint  samplerID;    ///< Unused for now
     SHADER_PUBLIC float constantBias; ///< Subtracted from the receiver depth before the compare
@@ -228,7 +244,7 @@ SHADER_PUBLIC struct GPUTexture {
 
 #ifdef __cplusplus
 
-AXION_STATIC_ASSERT( sizeof( GPUFrame ) == 512, "GPUFrame layout changed: check the ConstantBuffer packing rules" );
+AXION_STATIC_ASSERT( sizeof( GPUFrame ) == 528, "GPUFrame layout changed: check the ConstantBuffer packing rules" );
 AXION_STATIC_ASSERT( sizeof( GPUInstance ) == 208, "GPUInstance layout changed" );
 AXION_STATIC_ASSERT( sizeof( GPUParticleSystem ) == 160, "GPUParticleSystem layout changed" );
 AXION_STATIC_ASSERT( sizeof( GPUParticle ) == 48, "GPUParticle layout changed: update Config::PARTICLE_DATA_STRIDE" );

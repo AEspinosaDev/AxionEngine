@@ -38,7 +38,7 @@ void asVis<T : IMaterial>( uint groupThreadID: SV_GroupThreadID, uint3 groupID: 
     GPUMesh     mesh         = getMeshData( instance.meshID );
     uint         meshletIndex = groupID.x * AS_GROUP_SIZE + groupThreadID;
 
-    bool visible = meshletIndex < mesh.meshletCount && isMeshletVisible( getMeshlet( mesh, meshletIndex ), instance, gFrame.frustrumPlanes, gPush.meshletConeCulling != 0, float4(gFrame.getCameraPos(), 1.0f) );
+    bool visible = meshletIndex < mesh.meshletCount && isMeshletVisible( getMeshlet( mesh, meshletIndex ), instance, gFrame.camera.frustrumPlanes, gPush.meshletConeCulling != 0, float4(gFrame.camera.getPosition(), 1.0f) );
 
     // Compact the visible meshlets (the group is a single wave)
     uint slot = WavePrefixCountBits( visible );

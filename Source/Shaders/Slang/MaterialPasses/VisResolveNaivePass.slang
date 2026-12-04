@@ -33,7 +33,7 @@ bool loadOwnVisSurface<O : IMeshObject>( O object, uint triangleID, float2 ndc, 
 [numthreads( 8, 8, 1 )]
 void csResolve<T : IMaterial>( uint3 dispatchThreadID: SV_DispatchThreadID ) {
     uint2  pixelCoord = dispatchThreadID.xy;
-    float2 resolution = gFrame.getResolution();
+    float2 resolution = gFrame.camera.getResolution();
 
     // Out of screen (resolution not multiple of the group size)
     if ( any( pixelCoord >= (uint2)resolution ) )

@@ -25,7 +25,7 @@ void GPUScene::update( const Scene::Scene&       cpuScene,
     processParticles( cpuScene, mtlLib, sortInstances, transposeMatrices );
     processLights( cpuScene, cameraEntity, resolution, smSettings, transposeMatrices, processShadows );
     processEnvironments( cpuScene );
-    processFrame( cameraEntity, resolution, transposeMatrices, jitterCamera );
+    processFrame( cameraEntity, resolution, deltaTime, transposeMatrices, jitterCamera );
 
     runGC();
 }
@@ -691,7 +691,7 @@ void GPUScene::processLights( const Scene::Scene&              cpuScene,
 #pragma region Frame
 #pragma endregion
 
-void GPUScene::processFrame( Scene::Entity& cameraEntity, const Extent2D& resolution, bool transpose, bool jitter ) {
+void GPUScene::processFrame( Scene::Entity& cameraEntity, const Extent2D& resolution, float deltaTime, bool transpose, bool jitter ) {
     if ( cameraEntity && cameraEntity.hasComponent<Scene::CameraComponent>() &&
          cameraEntity.hasComponent<Scene::TransformComponent>() )
     {
@@ -725,27 +725,28 @@ void GPUScene::processFrame( Scene::Entity& cameraEntity, const Extent2D& resolu
         auto jitterViewProj = jitterProj * viewMat;
         auto prevViewProj   = _hasPrevViewProj ? _prevViewProj : viewProj;
 
+        GPUCamera& camera = _frame.camera;
         if ( transpose )
         {
-            _frame.viewProj         = Math::MTX::transpose( viewProj );
-            _frame.jitteredViewProj = Math::MTX::transpose( jitterViewProj );
-            _frame.prevViewProj     = Math::MTX::transpose( prevViewProj );
-            _frame.view             = Math::MTX::transpose( viewMat );
-            _frame.invProj          = Math::MTX::transpose( Math::MTX::inverse( proj ) );
+            camera.viewProj         = Math::MTX::transpose( viewProj );
+            camera.jitteredViewProj = Math::MTX::transpose( jitterViewProj );
+            camera.prevViewProj     = Math::MTX::transpose( prevViewProj );
+            camera.view             = Math::MTX::transpose( viewMat );
+            camera.invProj          = Math::MTX::transpose( Math::MTX::inverse( proj ) );
         } else
         {
-            _frame.viewProj         = viewProj;
-            _frame.jitteredViewProj = jitterViewProj;
-            _frame.prevViewProj     = prevViewProj;
-            _frame.view             = viewMat;
-            _frame.invProj          = Math::MTX::inverse( proj );
+            camera.viewProj         = viewProj;
+            camera.jitteredViewProj = jitterViewProj;
+            camera.prevViewProj     = prevViewProj;
+            camera.view             = viewMat;
+            camera.invProj          = Math::MTX::inverse( proj );
         }
 
         // Previous of the next frame
         _prevViewProj    = viewProj;
         _hasPrevViewProj = true;
 
-        _frame.camPos_Time = Math::Vec4(
+        camera.camPos_Time = Math::Vec4(
             transComp.getTranslation().x,
             transComp.getTranslation().y,
             transComp.getTranslation().z,
@@ -753,24 +754,30 @@ void GPUScene::processFrame( Scene::Entity& cameraEntity, const Extent2D& resolu
 
         float nearPlane = camComp.getNearPlane();
         float farPlane  = camComp.getFarPlane();
-        _frame.res_Clip = Math::Vec4(
+        camera.res_Clip = Math::Vec4(
             (float)resolution.width,
             (float)resolution.height,
             nearPlane,
             farPlane );
 
-        _frame.sceneParams = Math::Vec4(
+        Math::Frustum f = Math::createFrustumFromMatrix( viewProj );
+        memcpy( camera.frustrumPlanes, f.planes, sizeof( glm::vec4 ) * 6 );
+
+        GPUSceneInfo& scene = _frame.scene;
+        scene.params        = Math::Vec4(
             (float)_lights.size(),
             (float)_instances.size(),
             (float)_environments.size(),
             0.0f );
 
-        _frame.sceneAABBMin = Math::Vec4( 0.0f );
-        _frame.sceneAABBMax = Math::Vec4( 0.0f );
-
-        Math::Frustum f = Math::createFrustumFromMatrix( viewProj );
-        memcpy( _frame.frustrumPlanes, f.planes, sizeof( glm::vec4 ) * 6 );
+        scene.aabbMin = Math::Vec4( 0.0f );
+        scene.aabbMax = Math::Vec4( 0.0f );
     }
+
+    // Render info (renderFlags is filled by the renderer)
+    _frame.frameNum = _currentFrameIndex;
+    _frame.time     = _accumulatedTime;
+    _frame.delta    = deltaTime;
 }
 
 #pragma region Envs

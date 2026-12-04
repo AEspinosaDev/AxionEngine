@@ -4,21 +4,30 @@
 #include "../../../EngineCore/src/Render/GPUShared.h"
 
 // ------------------------------------------------------------------
-// FRAME
+// FRAME (gFrame.camera, gFrame.scene)
 // ------------------------------------------------------------------
-public extension GPUFrame {
-    public float3 getCameraPos() { return camPos_Time.xyz; }
-    public float  getTime() { return camPos_Time.w; }
+public extension GPUCamera {
+    public float3 getPosition() { return camPos_Time.xyz; }
 
     public float2 getResolution() { return res_Clip.xy; }
-    public float2 getClippingPlanes() { return res_Clip.zw; } // x = near, y = far
+    public float2 getClippingPlanes() { return res_Clip.zw; } ///< x = near, y = far
+};
 
-    public uint getLightCount() { return (uint)sceneParams.x; }
-    public uint getInstanceCount() { return (uint)sceneParams.y; }
-    public uint getEnvCount() { return (uint)sceneParams.z; }
+public extension GPUSceneInfo {
+    public uint getLightCount() { return (uint)params.x; }
+    public uint getInstanceCount() { return (uint)params.y; }
+    public uint getEnvCount() { return (uint)params.z; }
 
-    public float3 getAABBMin() { return sceneAABBMin.xyz; }
-    public float3 getAABBMax() { return sceneAABBMax.xyz; }
+    public float3 getAABBMin() { return aabbMin.xyz; }
+    public float3 getAABBMax() { return aabbMax.xyz; }
+};
+
+/// @brief Render flags: the RENDER_FLAG_* macros are only visible inside this module, so they are read here
+public extension GPUFrame {
+    /// @brief TAA resolves this frame: stochastic filters may trade samples for noise that it integrates
+    public property bool isTAAEnabled {
+        get { return ( renderFlags & RENDER_FLAG_TAA_ENABLED ) != 0; }
+    }
 };
 
 // ------------------------------------------------------------------

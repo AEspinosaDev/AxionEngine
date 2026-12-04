@@ -40,10 +40,10 @@ VisVertex buildVisVertex<T : IMaterial, O : IMeshObject>( O object, GPUMesh mesh
     prevWorldPos.xyz += wpo; // Same offset: no fake velocity. TODO: an animated WPO needs the previous time
 
     VisVertex output;
-    output.position   = mul( gFrame.jitteredViewProj, worldPos ); // Rasterized with the TAA jitter
+    output.position   = mul( gFrame.camera.jitteredViewProj, worldPos ); // Rasterized with the TAA jitter
     output.uv         = v.uv;
-    output.currentPos = mul( gFrame.viewProj, worldPos );         // Velocity without jitter
-    output.prevPos    = mul( gFrame.prevViewProj, prevWorldPos );
+    output.currentPos = mul( gFrame.camera.viewProj, worldPos );         // Velocity without jitter
+    output.prevPos    = mul( gFrame.camera.prevViewProj, prevWorldPos );
     return output;
 }
 

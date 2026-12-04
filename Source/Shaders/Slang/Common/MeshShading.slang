@@ -76,16 +76,16 @@ public void loadMeshSurface<O : IMeshObject>( O object, uint triangleID, float2 
     float4 wp2 = object.placePosition( v2.position );
 
     // The pixel was rasterized with the jittered matrix: the same one here, or the barycentrics shift by the jitter
-    const float4x4 viewProj = gFrame.jitteredViewProj;
+    const float4x4 viewProj = gFrame.camera.jitteredViewProj;
     float3         bary     = computeBarycentrics( mul( viewProj, wp0 ), mul( viewProj, wp1 ), mul( viewProj, wp2 ), ndc );
 
     float3 localNrm = v0.normal * bary.x + v1.normal * bary.y + v2.normal * bary.z;
 
     surface.worldPos    = wp0.xyz * bary.x + wp1.xyz * bary.y + wp2.xyz * bary.z;
-    surface.viewPos     = mul(gFrame.view, float4(surface.worldPos, 1.0)).xyz;
+    surface.viewPos     = mul(gFrame.camera.view, float4(surface.worldPos, 1.0)).xyz;
     surface.shNormal    = normalize( object.placeShadingNormal( localNrm ) );
     float3 faceN = normalize( cross( wp1.xyz - wp0.xyz, wp2.xyz - wp0.xyz ) );
     surface.geoNormal = dot( faceN, surface.shNormal ) < 0.0 ? -faceN : faceN; 
     surface.uv          = v0.uv * bary.x + v1.uv * bary.y + v2.uv * bary.z;
-    surface.V           = normalize( gFrame.getCameraPos() - surface.worldPos );
+    surface.V           = normalize( gFrame.camera.getPosition() - surface.worldPos );
 }

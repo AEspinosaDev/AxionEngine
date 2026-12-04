@@ -230,6 +230,9 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
     _gpuScene.frame().linearSamplerID  = _rnd->resources().getSampler( _res.fallbackSamplerHandle )->getBindlessIdx();
     _gpuScene.frame().shadowSamplerID  = _rnd->resources().getSampler( _res.shadowCmpSamplerHandle )->getBindlessIdx();
 
+    // Render flags read by shaders through gFrame (Scene.slang exposes them)
+    _gpuScene.frame().renderFlags = ( _settings.common.flags & RendererEnableTAA ) ? RENDER_FLAG_TAA_ENABLED : 0u;
+
     _res.materialTextureHandles.resize( _gpuScene.textures().size() );
 
     // Material Library Update

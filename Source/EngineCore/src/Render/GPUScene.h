@@ -146,7 +146,7 @@ private:
                         bool                             transpose,
                         bool                             processShadows );
 
-    void processFrame( Scene::Entity& cameraEntity, const Extent2D& resolution, bool transpose, bool jitter );
+    void processFrame( Scene::Entity& cameraEntity, const Extent2D& resolution, float deltaTime, bool transpose, bool jitter );
     void processEnvironments( const Scene::Scene& cpuScene );
 
     void runGC();
