@@ -1,3 +1,5 @@
+import Constants
+
 // -----------------------------------------------------------------
 //Simple Random Functions
 // -----------------------------------------------------------------
@@ -8,6 +10,19 @@ uint nextRandom(inout uint state) {
     return result;
 }
 float randomFloat(inout uint state) { return nextRandom(state) / 4294967295.0; }
+
+//Interleaved gradient noise 
+float ign(float2 coord){
+    float3 magic = float3(0.06711056, 0.00583715, 52.9829189);
+    return frac(magic.z * frac(dot(coord, magic.xy)));
+}
+
+//Interleaved gradient noise TEMPORAL
+float ignTemporal(float2 coord, uint t){
+    coord += float(t % 64) * 5.588238;
+    float3 magic = float3(0.06711056, 0.00583715, 52.9829189);
+    return frac(magic.z * frac(dot(coord, magic.xy)));
+}
 
 // -----------------------------------------------------------------
 // Advanced Random Functions
@@ -33,5 +48,14 @@ float2 R2Sequence( uint index )
     const float2 a   = float2( 1.0 / Phi, 1.0 / pow( Phi, 2.0 ) );
     return frac( a * index );
 }
+
+
+float2 vogelPoint( uint i, uint count, float c, float s ) {
+    const float  r = sqrt( ( float( i ) + 0.5f ) / float( count ) ); // sqrt: uniform density over the area
+    const float  a = float( i ) * GOLDEN_ANGLE;
+    const float2 p = r * float2( cos( a ), sin( a ) );
+    return float2( p.x * c - p.y * s, p.x * s + p.y * c );
+}
+
 
 

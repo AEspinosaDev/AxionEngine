@@ -1,7 +1,8 @@
 // MODULE: engine-wide shader constants. import it.
 
-public static const uint CANON_VERTEX_STRIDE = 64;
 
+// General
+public static const uint CANON_VERTEX_STRIDE = 64;
 public static const uint INVALID_INDEX = 0xFFFFFFFFu;
 
 // Meshlets (must match Assets::Meshlet / MESHLET_MAX_* in Mesh.h)
@@ -18,13 +19,15 @@ public static const uint VIS_PARTICLE_FLAG       = 1u << 31;
 public static const uint VIS_PARTICLE_INDEX_BITS = 23; // Must match MAX_PARTICLES_PER_SYSTEM in GPUObjects.h
 public static const uint VIS_PARTICLE_INDEX_MASK = ( 1u << VIS_PARTICLE_INDEX_BITS ) - 1u;
 
-// PI
+// PI & MATHS
 public static const float PI            = 3.141592653589793238462643;
 public static const float PI_OVER_2     = PI / 2.0;
 public static const float PI_OVER_4     = PI / 4.0;
 public static const float INV_PI        = 1.0 / PI;
 public static const float INV_PI_OVER_2 = 1.0 / PI_OVER_2;
 public static const float INV_PI_OVER_4 = 1.0 / PI_OVER_4;
+
+public static const float GOLDEN_ANGLE = 2.39996323f; // π (3 - √5)
 
 // DispatchMesh limits (must match MAX_MESH_DISPATCH_GROUPS* in RasterizerConfig.h)
 public static const uint MESH_DISPATCH_MAX_GROUPS               = 1u << 22;

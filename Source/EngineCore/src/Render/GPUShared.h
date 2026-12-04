@@ -69,7 +69,7 @@ SHADER_PUBLIC struct GPUFrame {
     SHADER_PUBLIC GPUSceneInfo scene;
 
     // Render Info
-    SHADER_PUBLIC uint frameNum     SHADER_INIT( 0 );    ///< Animates the stochastic filters
+    SHADER_PUBLIC uint  frameNumber SHADER_INIT( 0 );    ///< Animates the stochastic filters
     SHADER_PUBLIC float time        SHADER_INIT( 0.0f ); ///< Seconds since the start
     SHADER_PUBLIC float delta       SHADER_INIT( 0.0f ); ///< Seconds since the previous frame
     SHADER_PUBLIC uint renderFlags  SHADER_INIT( 0 );    ///< RENDER_FLAG_* (filled by the renderer)

@@ -1,6 +1,7 @@
 // MaterialCommon.slang
 __exported import GlobalLayouts;
 __exported import Constants;
+__exported import Random;
 
 // -----------------------------------------------------------
 // HELPER FUNCTIONS
@@ -247,11 +248,40 @@ public float evalVisibility( GPULight light, float3 worldPos, float3 viewPos, fl
             const GPUShadowView shadowView = gShadowViews[shadowData.firstView + layer];
     
             const float3 offsetWorldPos = worldPos + N * shadowData.normalOffset * shadowView.texelWorldSize;
-            const float4 lightSpacePos = mul( shadowView.viewProj, float4( offsetWorldPos, 1.0 ) );
+            const float4 lightSpacePos  = mul( shadowView.viewProj, float4( offsetWorldPos, 1.0 ) );
+            const float2 uv             = lightSpacePos.xy * float2( 0.5, -0.5 ) + 0.5; //Invert Y
 
-            const float2 uv         = lightSpacePos.xy * float2( 0.5, -0.5 ) + 0.5; //Invert Y
-            const float3 location   = float3(uv, float(layer));
-            return getTexture2DArray( shadowData.mapSRVHeapID ).SampleCmpLevelZero( getShadowSampler(), location, lightSpacePos.z - shadowData.constantBias );
+            if(gFrame.isTAAEnabled){
+                //Use stochastic vogel point   
+
+                float totalVisibility = 0;
+
+                //8 samples for mix between quality and perf
+                const uint VOGEL_SAMPLES = 8;
+                const float angle = ignTemporal(, gFrame.frameNumber);
+                const float radiusTexels = filterRadiusWorld / shadowView.texelWorldSize;
+                uint mapResW, mapResH; 
+                getTexture2DArray( shadowData.mapSRVHeapID ).GetDimensions( mapResW, mapResH );  
+    
+
+                [unroll]
+                for(uint i = 0; i < VOGEL_SAMPLES; ++i){
+                    const float2 offset     = vogelPoint(i, VOGEL_SAMPLES, cos(angle), sin(angle));
+                    const float3 location   = float3(uv + offset * radiusTexels / mapResW, float(layer));
+
+                    totalVisibility += getTexture2DArray( shadowData.mapSRVHeapID ).SampleCmpLevelZero( getShadowSampler(), location, lightSpacePos.z - shadowData.constantBias );
+                
+                
+                }
+
+                return totalVisibility / VOGEL_SAMPLES; //Avg 
+
+            }else{
+             //Tent filter
+
+                return 1.0;
+            }
+
 
         }
 
