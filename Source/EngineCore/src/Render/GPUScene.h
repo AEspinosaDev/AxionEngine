@@ -30,7 +30,6 @@ enum GPUSceneUpdateFlags : u32
 struct GPUSceneShadowMapSettings {
     u32 maxCascades;
     u32 cascadedSMRes;
-    u32 cascadedSMSamplerID;
     u32 shadowAtlasRes;
 };
 

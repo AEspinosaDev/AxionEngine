@@ -3,13 +3,6 @@ __exported import GlobalLayouts;
 __exported import Constants;
 
 // -----------------------------------------------------------
-// GLOBAL DEFINITIONS
-// -----------------------------------------------------------
-
-public static const uint INVALID_TEX_ID  = 0xFFFFFFFF;
-public static const uint INVALID_SAMPLER = 0xFFFFFFFF;
-
-// -----------------------------------------------------------
 // HELPER FUNCTIONS
 // -----------------------------------------------------------
 
@@ -34,13 +27,16 @@ public GPUMaterial getMaterialData( uint materialID ) {
 // Falls back to the default texture while the real one is still being streamed.
 public Texture2D getMaterialTexture2D( uint texSlot ) {
     uint heapID = gTextures[texSlot].heapID;
-    return getTexture2D( heapID != INVALID_TEX_ID ? heapID : gFrame.fallbackTex2DID );
+    return getTexture2D( heapID != INVALID_INDEX ? heapID : gFrame.fallbackTex2DID );
 }
 
 public SamplerState getDefaultSampler() {
     return getSampler( gFrame.linearSamplerID );
 }
 
+public SamplerComparisonState getShadowSampler() {
+    return getComparisonSampler( gFrame.shadowSamplerID );
+}
 
 // Material payloads (GPUMaterial.bufferOffset). Single global buffer, bindless
 public ByteAddressBuffer getMaterialBuffer() {
@@ -223,71 +219,49 @@ public float3 evalLight( GPULight light, float3 worldPos, out float3 outL ) {
     return light.color * light.intensity * attenuation;
 }
 
-public float evalVisibilityMap( GPULight light, float3 worldPos, float3 viewPos ){
+public float evalVisibility( GPULight light, float3 worldPos, float3 viewPos, float3 N ){
 
     if ( light.type == LIGHT_TYPE_DIR )
     {
         //Evaluate CSM
         if(light.castShadows){
 
-            const GPUShadow shadowData = gShadows[light.shadowDataID];
+            const GPUShadow shadowData = gShadows[light.shadowID];
+            if(shadowData.mapSRVHeapID == INVALID_INDEX) return 1.0f;
+
             const float depthValue = abs(viewPos.z);
     
-            int layer = 0;
-            [unroll]
+            uint layer = INVALID_INDEX;
             //This  should be lower than AXION_MAX_CASCADES, its controled on CPU side, but keep an eye on
-            for (int i = 0; i < shadowData.viewCount; ++i)
+            for (uint i = 0; i < shadowData.viewCount; ++i)
             {
                 if (depthValue < shadowData.splitsFar[i])
                 {
                     layer = i;
                     break;
                 }
+
             }
+            if(layer == INVALID_INDEX) return 1.0f;
 
             const GPUShadowView shadowView = gShadowViews[shadowData.firstView + layer];
     
-            const float4 lightSpacePos = shadowView.viewProj * float4(worldPos, 1.0);
+            const float3 offsetWorldPos = worldPos + N * shadowData.normalOffset * shadowView.texelWorldSize;
+            const float4 lightSpacePos = mul( shadowView.viewProj, float4( offsetWorldPos, 1.0 ) );
 
-            const float2 uv = (lightSpacePos.xy / lightSpacePos.w) * 0.5f + 0.f; 
-            const float fragDepth = lightSpacePos.z / lightSpacePos.w; 
-
-            const float3 location = float3(uv, float(layer));
-            const float sampledDepth = getTexture2DArray( shadowData.mapSRVHeapID ).SampleLevel( getComparisonSampler(shadowData.samplerID), location, 0 );
-
-            // No PCF filter for now tho maybe a 2x2 kernel here + the already linear filter is good ?
-            if (fragDepth  > 1.0)
-            {
-                return 0.0;
-            }
-            
-            // vec3 normal = normalize(fs_in.Normal);
-            // float bias = max(0.05 * (1.0 - dot(normal, lightDir)), 0.005);
-            // if (layer == cascadeCount)
-            // {
-            //     bias *= 1 / (farPlane * 0.5f);
-            // }
-            // else
-            // {
-            //     bias *= 1 / (cascadePlaneDistances[layer] * 0.5f);
-            // }
-            
-            return fragDepth - bias > sampledDepth ? 1.0 : 0.0; 
-
-
-
-
+            const float2 uv         = lightSpacePos.xy * float2( 0.5, -0.5 ) + 0.5; //Invert Y
+            const float3 location   = float3(uv, float(layer));
+            return getTexture2DArray( shadowData.mapSRVHeapID ).SampleCmpLevelZero( getShadowSampler(), location, lightSpacePos.z - shadowData.constantBias );
 
         }
 
     } else // Point & Spot
     {
+        //TODO 
     }
 
-}
+    return 1.0f;
 
-//TODO
-public float evalVisibilityRT( GPULight light, float3 worldPos ){
 }
 
 // -----------------------------------------------------------

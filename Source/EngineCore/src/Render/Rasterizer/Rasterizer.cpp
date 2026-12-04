@@ -212,7 +212,7 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
         updateFlags |= GPUSceneEnableCameraJitter;
 
     GPUSceneShadowMapSettings SMSettings {
-        .maxCascades    = Math::min(Config::CSM_MAX_SLICES, AXION_MAX_CASCADES),
+        .maxCascades    = Math::min( Config::CSM_MAX_SLICES, AXION_MAX_CASCADES ),
         .cascadedSMRes  = (u32)_settings.CSMQuality,
         .shadowAtlasRes = (u32)_settings.shadowQuality * 4 };
 
@@ -226,8 +226,9 @@ void Rasterizer::render( const Scene::Scene& scene, Scene::Entity& cameraEntity,
 
     // Bindless defaults read by shaders through gFrame
     _gpuScene.frame().fallbackTex2DID  = _rnd->resources().getTexture( _res.fallbackTexture2DHandle )->getBindlessSRVIdx();
-    _gpuScene.frame().linearSamplerID  = _rnd->resources().getSampler( _res.fallbackSamplerHandle )->getBindlessIdx();
     _gpuScene.frame().materialBufferID = _rnd->resources().getBuffer( _res.mtlBufferHandle )->getBindlessSRVIdx();
+    _gpuScene.frame().linearSamplerID  = _rnd->resources().getSampler( _res.fallbackSamplerHandle )->getBindlessIdx();
+    _gpuScene.frame().shadowSamplerID  = _rnd->resources().getSampler( _res.shadowCmpSamplerHandle )->getBindlessIdx();
 
     _res.materialTextureHandles.resize( _gpuScene.textures().size() );
 

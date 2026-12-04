@@ -76,8 +76,8 @@ private:
     // Cascaded shadows (only directional lights)
     float _shadowDistance     = 100.0f;
     float _cascadeSplitLambda = 0.75f;
-    float _shadowBias         = 0.0f;
-    float _shadowNormalOffset = 0.0f;
+    float _shadowBias         = 0.0005f;
+    float _shadowNormalOffset = 1.0f;
 
     // Assets::MeshHandle _geometryLight;
     // Assets::TextureHandle _iesProfile;

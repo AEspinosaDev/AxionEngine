@@ -13,6 +13,7 @@ public interface IMeshObject
     /// @brief Mesh vertex -> world in the previous frame (velocity)
     float4 placePrevPosition( float3 position );
     float3 placeNormal( float3 normal );
+    float3 placeShadingNormal( float3 normal );
 };
 
 public struct MeshInstance : IMeshObject {
@@ -32,6 +33,9 @@ public struct MeshInstance : IMeshObject {
         return mul( instance.prevModelMatrix, float4( position, 1.0 ) );
     }
     public float3 placeNormal( float3 normal ) {
+        return mul( (float3x3)instance.modelMatrix, normal );
+    }
+    public float3 placeShadingNormal( float3 normal ) {
         return mul( (float3x3)instance.modelMatrix, normal );
     }
 };
@@ -68,6 +72,7 @@ public struct MeshParticle : IMeshObject {
     public float3 placeNormal( float3 normal ) {
         return mul( (float3x3)system.modelMatrix, rotate( normal ) );
     }
+    public float3 placeShadingNormal( float3 normal ) { return placeNormal( normal ); } //Same as above
 
     // By the unit quaternion of the particle
     float3 rotate( float3 v ) {

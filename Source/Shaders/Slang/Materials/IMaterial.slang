@@ -1,10 +1,15 @@
 // Materials/IMaterial.slang
 
 public struct SurfaceData {
-    public float3 worldPos = float3( 0.0 );
-    public float3 shNormal = float3( 0.0, 1.0, 0.0 );
-    public float2 uv       = float2( 0.0 );
-    public float3 V        = float3( 0.0 );
+    public float3 worldPos  = float3( 0.0 );
+    public float3 viewPos   = float3( 0.0 );
+
+    public float3 shNormal  = float3( 0.0, 1.0, 0.0 );
+    public float3 geoNormal = float3( 0.0, 0.0, 0.0 );
+
+    public float2 uv        = float2( 0.0 );
+    
+    public float3 V         = float3( 0.0 );
 };
 
 public interface IMaterial

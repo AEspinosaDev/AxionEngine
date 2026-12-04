@@ -43,7 +43,7 @@ public struct PhongMaterial : IMaterial {
     }
 
     float3 getDiffuse( SurfaceData surface ) {
-        if ( payload.diffuseTexIndex == INVALID_TEX_ID )
+        if ( payload.diffuseTexIndex == INVALID_INDEX )
             return payload.diffuse;
 
         // TODO: SampleGrad with analytic UV derivatives (no implicit derivatives in the compute resolve)
@@ -88,7 +88,7 @@ public struct PhongMaterial : IMaterial {
     }
 
     public float evalOpacity( SurfaceData surface ) {
-        if ( payload.diffuseTexIndex != INVALID_TEX_ID )
+        if ( payload.diffuseTexIndex != INVALID_INDEX )
             return getMaterialTexture2D( payload.diffuseTexIndex ).Sample( getDefaultSampler(), surface.uv ).a; // Pixel shader: implicit derivatives OK
         return 1.0;
     }

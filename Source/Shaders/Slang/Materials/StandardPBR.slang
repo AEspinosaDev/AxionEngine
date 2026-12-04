@@ -69,7 +69,7 @@ public struct StandardPBRMaterial : IMaterial {
         float  metallic  = payload.metallicFactor;
 
         // Texture Fetch
-        if ( payload.albedoTexIndex != INVALID_TEX_ID )
+        if ( payload.albedoTexIndex != INVALID_INDEX )
         {
             // TODO: SampleGrad with analytic UV derivatives (no implicit derivatives in the compute resolve)
             float4 albedoSample = getMaterialTexture2D( payload.albedoTexIndex ).SampleLevel( getDefaultSampler(), surface.uv, 0 );
@@ -94,11 +94,13 @@ public struct StandardPBRMaterial : IMaterial {
                 continue;
 
             float3 L        = 0.0f;
-            float3 radiance = evalLight( light, surface.worldPos, L );
+            float3 radiance = evalLight( light, surface.worldPos, L ); 
+                           
 
             if ( any( radiance > 0.0001 ) )
             {
-                lo += brdf.eval( L, surface.V, N ) * radiance;
+                //Render Equation
+                lo += brdf.eval( L, surface.V, N ) * radiance * evalVisibility(light, surface.worldPos, surface.viewPos, surface.shNormal );
             }
         }
 
@@ -130,8 +132,8 @@ public struct StandardPBRMaterial : IMaterial {
         return color;
     }
     public float evalOpacity( SurfaceData surface ) {
-        // Ejemplo simple: solo comprobamos alfa si hay textura
-        if ( payload.albedoTexIndex != INVALID_TEX_ID )
+        
+        if ( payload.albedoTexIndex != INVALID_INDEX )
         {
             return getMaterialTexture2D( payload.albedoTexIndex ).Sample( getDefaultSampler(), surface.uv ).a; // Pixel shader: implicit derivatives OK
         }

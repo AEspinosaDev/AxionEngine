@@ -2,6 +2,8 @@
 
 public static const uint CANON_VERTEX_STRIDE = 64;
 
+public static const uint INVALID_INDEX = 0xFFFFFFFFu;
+
 // Meshlets (must match Assets::Meshlet / MESHLET_MAX_* in Mesh.h)
 public static const uint MESHLET_STRIDE        = 48;
 public static const uint MESHLET_MAX_VERTICES  = 64;

@@ -45,7 +45,7 @@ public struct UnlitMaterial : IMaterial {
     public float3 evalColor( SurfaceData surface ) {
         float3 color = payload.color;
 
-        if ( payload.colorTexIndex != INVALID_TEX_ID )
+        if ( payload.colorTexIndex != INVALID_INDEX )
         {
             // TODO: SampleGrad with analytic UV derivatives (no implicit derivatives in the compute resolve)
             float3 texColor = getMaterialTexture2D( payload.colorTexIndex ).SampleLevel( getDefaultSampler(), surface.uv, 0 ).rgb;
@@ -56,7 +56,7 @@ public struct UnlitMaterial : IMaterial {
     }
 
     public float evalOpacity( SurfaceData surface ) {
-        if ( payload.colorTexIndex != INVALID_TEX_ID )
+        if ( payload.colorTexIndex != INVALID_INDEX )
             return getMaterialTexture2D( payload.colorTexIndex ).Sample( getDefaultSampler(), surface.uv ).a; // Pixel shader: implicit derivatives OK
         return 1.0;
     }

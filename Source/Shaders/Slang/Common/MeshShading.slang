@@ -81,8 +81,11 @@ public void loadMeshSurface<O : IMeshObject>( O object, uint triangleID, float2 
 
     float3 localNrm = v0.normal * bary.x + v1.normal * bary.y + v2.normal * bary.z;
 
-    surface.worldPos = wp0.xyz * bary.x + wp1.xyz * bary.y + wp2.xyz * bary.z;
-    surface.shNormal = normalize( object.placeNormal( localNrm ) );
-    surface.uv       = v0.uv * bary.x + v1.uv * bary.y + v2.uv * bary.z;
-    surface.V        = normalize( gFrame.getCameraPos() - surface.worldPos );
+    surface.worldPos    = wp0.xyz * bary.x + wp1.xyz * bary.y + wp2.xyz * bary.z;
+    surface.viewPos     = mul(gFrame.view, float4(surface.worldPos, 1.0)).xyz;
+    surface.shNormal    = normalize( object.placeShadingNormal( localNrm ) );
+    float3 faceN = normalize( cross( wp1.xyz - wp0.xyz, wp2.xyz - wp0.xyz ) );
+    surface.geoNormal = dot( faceN, surface.shNormal ) < 0.0 ? -faceN : faceN; 
+    surface.uv          = v0.uv * bary.x + v1.uv * bary.y + v2.uv * bary.z;
+    surface.V           = normalize( gFrame.getCameraPos() - surface.worldPos );
 }

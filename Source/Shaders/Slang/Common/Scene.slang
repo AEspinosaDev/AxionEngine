@@ -68,23 +68,12 @@ public extension GPULight {
     public property uint type {
         get { return (uint)dir_Type.w; }
     }
-    public property bool isActive {
-        get { return settings.w > 0.5; }
+    public property bool isActive    { 
+        get { return active != 0; } 
     }
-
-    public property float spotInnerCos {
-        get { return settings.x; }
+    public property bool castShadows { 
+        get { return shadowID != 0xFFFFFFFFu; }
     }
-    public property float spotOuterCos {
-        get { return settings.y; }
-    }
-    public property bool castShadows {
-        get { return uint(settings.z) != 0xFFFFFFFFu }
-    }
-    public property float shadowDataID {
-        get { return settings.z; }
-    }
-   
 
     // property float2 areaSize { get { return settings.zw; } } // Width/Height reusing slots
 };

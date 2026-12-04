@@ -18,10 +18,12 @@ ShadowVertex buildShadowVertex<T : IMaterial, O : IMeshObject>( O object, GPUMes
     // WPO
     T material;
     material.init( object.getMaterialID() );
+
     SurfaceData surface;
-    surface.worldPos = worldPos.xyz;
-    surface.shNormal = normalize( object.placeNormal( v.normal ) );
-    surface.uv       = v.uv;
+    surface.worldPos    = worldPos.xyz;
+    surface.shNormal    = normalize( object.placeShadingNormal( v.normal ) );
+    surface.uv          = v.uv;
+
     const float3 wpo = material.computeWPO( surface );
     worldPos.xyz += wpo;
 

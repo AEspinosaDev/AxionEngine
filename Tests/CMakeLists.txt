@@ -20,6 +20,7 @@ endif()
 add_subdirectory(Func/Core_Stress)
 add_subdirectory(Func/Core_GUI)
 add_subdirectory(Func/Core_MaterialBinning)
+add_subdirectory(Func/Core_CSM)
 
 # UNIT TESTS
 

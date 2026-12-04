@@ -28,16 +28,16 @@ using float3   = Math::Vec3;
 using float4   = Math::Vec4;
 using float4x4 = Math::Mat4;
 
-//Global limit for cascade number. Needed here for parity between shader and cpu structs
-constexpr u32 AXION_MAX_CASCADES = 8;
-
-
 #else
 
 #define SHADER_PUBLIC public // Visible to the modules that import Scene
 #define SHADER_INIT( value )
 
+
 #endif
+
+//Max global suported cascade slices
+#define AXION_MAX_CASCADES 8u
 
 // -----------------------------------------------------------------------------
 // TRANSIENT DATA (PER-FRAME)
@@ -50,7 +50,7 @@ SHADER_PUBLIC struct GPUFrame {
     SHADER_PUBLIC float4x4 jitteredViewProj;
     SHADER_PUBLIC float4x4 prevViewProj;
     SHADER_PUBLIC float4x4 invProj;
-    SHADER_PUBLIC float4x4 invView;
+    SHADER_PUBLIC float4x4 view;
     SHADER_PUBLIC float4   camPos_Time;  ///< xyz = camera position | w = time
     SHADER_PUBLIC float4   res_Clip;     ///< xy = resolution | zw = clipping planes (near, far)
     SHADER_PUBLIC float4   sceneParams;  ///< x = light count | y = instance count | z = environment count | w = unused
@@ -62,7 +62,7 @@ SHADER_PUBLIC struct GPUFrame {
     SHADER_PUBLIC uint fallbackTex2DID  SHADER_INIT( AXION_INVALID_U32 ); ///< Used while a material texture is not uploaded yet
     SHADER_PUBLIC uint linearSamplerID  SHADER_INIT( AXION_INVALID_U32 );
     SHADER_PUBLIC uint materialBufferID SHADER_INIT( AXION_INVALID_U32 ); ///< Global material payloads (ByteAddressBuffer)
-    SHADER_PUBLIC uint                  _pad;
+    SHADER_PUBLIC uint shadowSamplerID  SHADER_INIT( AXION_INVALID_U32 );            
 };
 
 /// @brief Per-object data (gInstances)
@@ -124,8 +124,10 @@ SHADER_PUBLIC struct GPULight {
     SHADER_PUBLIC float4 col_Radius;    ///< xyz = color | w = radius
     SHADER_PUBLIC float4 dir_Type;      ///< xyz = direction / normal | w = type (LIGHT_TYPE_*)
 
-    /// x = spot inner angle cosine | y = spot outer angle cosine | z = GPU shadow index (-1 = no shadow) | w = active flag (or area light height)
-    SHADER_PUBLIC float4 settings;
+    SHADER_PUBLIC float spotInnerCos;
+    SHADER_PUBLIC float spotOuterCos;
+    SHADER_PUBLIC uint  shadowID    SHADER_INIT( AXION_INVALID_U32 ); 
+    SHADER_PUBLIC uint  active;
 };
 
 /// @brief Shadow of a light (gShadows)
@@ -138,7 +140,7 @@ SHADER_PUBLIC struct GPUShadow {
     SHADER_PUBLIC float splitsFar[AXION_MAX_CASCADES];       ///< View-space far of each cascade (cascade selection in the resolve)
     SHADER_PUBLIC float4 srcDir_Position; ///< Source light direction/position depending on type
 
-    SHADER_PUBLIC uint  samplerID;    ///< Bindless sampler (CSM: comparison, hardware PCF)
+    SHADER_PUBLIC uint  samplerID;    ///< Unused for now
     SHADER_PUBLIC float constantBias; ///< Subtracted from the receiver depth before the compare
     SHADER_PUBLIC float normalOffset; ///< Receiver offset along the normal, in texels of the cascade
     SHADER_PUBLIC uint  _pad;

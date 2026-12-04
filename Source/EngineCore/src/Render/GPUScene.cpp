@@ -612,9 +612,7 @@ void GPUScene::processLights( const Scene::Scene&              cpuScene,
                         shadow.firstView       = (u32)_shadowViews.size();
                         shadow.viewCount       = smSettings.maxCascades;
                         shadow.shadowCacheID   = csmSlot;
-                        shadow.splitsFar       = Math::Vec4( 0.0f );
                         shadow.srcDir_Position = Math::Vec4( lightDir, 0.0f );
-                        shadow.samplerID       = smSettings.cascadedSMSamplerID;
                         shadow.constantBias    = lightComp.getShadowBias();
                         shadow.normalOffset    = lightComp.getShadowNormalOffset();
 
@@ -667,10 +665,10 @@ void GPUScene::processLights( const Scene::Scene&              cpuScene,
             }
         }
 
-        light.settings = { Math::radians( lightComp.getInnerAngle() * 0.5f ),
-                           Math::radians( lightComp.getOuterAngle() * 0.5f ),
-                           shadowIndex == AXION_INVALID_U32 ? -1.0f : (float)shadowIndex,
-                           lightComp.isActive() ? 1.0f : 0.0f };
+        light.spotInnerCos = std::cos( Math::radians( lightComp.getInnerAngle() * 0.5f ) );
+        light.spotOuterCos = std::cos( Math::radians( lightComp.getOuterAngle() * 0.5f ) );
+        light.shadowID  = shadowIndex; // AXION_INVALID_U32 = no shadow
+        light.active       = 1u;          // Inactive lights are skipped above
 
         Math::Vec3 finalColor = lightComp.getColor();
 
@@ -732,14 +730,14 @@ void GPUScene::processFrame( Scene::Entity& cameraEntity, const Extent2D& resolu
             _frame.viewProj         = Math::MTX::transpose( viewProj );
             _frame.jitteredViewProj = Math::MTX::transpose( jitterViewProj );
             _frame.prevViewProj     = Math::MTX::transpose( prevViewProj );
-            _frame.invView          = Math::MTX::transpose( viewMat );
+            _frame.view             = Math::MTX::transpose( viewMat );
             _frame.invProj          = Math::MTX::transpose( Math::MTX::inverse( proj ) );
         } else
         {
             _frame.viewProj         = viewProj;
             _frame.jitteredViewProj = jitterViewProj;
             _frame.prevViewProj     = prevViewProj;
-            _frame.invView          = viewMat;
+            _frame.view             = viewMat;
             _frame.invProj          = Math::MTX::inverse( proj );
         }
 
